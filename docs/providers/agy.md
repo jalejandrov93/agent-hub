@@ -128,7 +128,8 @@ When `agys` is not installed on `PATH` or an `agys` invocation fails (non-zero e
 
 - **Transparent wrapping**: when a profile is selected, agent-hub wraps the CLI command as:
   `agys run <profile> -- <agy argv>`
-- **Effort-suffix splitting**: `agys run` injects `--effort high` when `--effort` is omitted. Because agent-hub model IDs encode the effort tier in the model name (for example, `gemini-3.8-flash-low`), `agy` rejects conflicting flags (`--model gemini-3.8-flash-low conflicts with --effort=high`). The hub's `agyArgvForAgys` automatically splits suffixed model IDs: `--model gemini-3.8-flash-low` becomes `--model gemini-3.8-flash` plus `--effort low`. An explicit `--effort` is left untouched.
+- **Effort lives in the model id**: current agy model ids carry the effort tier (`agys run <profile> -- models` lists `gemini-4-hydrogen-low|medium|high|xhigh`), and agy rejects `--effort` for models that do not support it (`--effort is not supported for model ...`). The hub therefore passes the model id through untouched (`agyArgvForAgys` no longer splits `<base>-<effort>`). Verified with agys v0.2.43: it injects `--effort <x>` only for a model id without an effort suffix, never for a suffixed one. An explicit `--effort` is left untouched.
+- **Invalid model selection**: a startup rejection such as `invalid model selection ... --effort is not supported for model ...` is classified as `errorKind: invalid_model` (not `crash`), the reason is kept in the job result, and the supervisor reroutes to the next candidate in the chain, like a quota failure.
 
 ### Observing which account ran
 

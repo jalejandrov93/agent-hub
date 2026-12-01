@@ -128,27 +128,17 @@ export function parseAgysQuota(input) {
   return result
 }
 
-const AGY_EFFORT_SUFFIXES = ['low', 'medium', 'high']
-
 /**
- * agys injects its own `--effort high` when the caller does not pass one, and
- * agy rejects that against a suffixed model id:
- *   --model gemini-3.8-flash-low conflicts with --effort=high
- * Our adapter encodes the effort IN the model id (agy's own convention), so
- * when wrapping through agys we split `<base>-<effort>` into `--model <base>`
- * plus `--effort <effort>`. An explicit `--effort` is left untouched.
+ * Model ids already carry their effort tier (`gemini-4-hydrogen-low`; verified
+ * with `agys run <profile> -- models`, agys v0.2.43), so the model id is passed
+ * through untouched. We no longer split `<base>-<effort>` into `--model` plus
+ * `--effort`: current agy rejects `--effort` for models that do not support it
+ * ("--effort is not supported for model ..."). agys v0.2.43 injects
+ * `--effort <x>` only for a model id WITHOUT an effort suffix and never for a
+ * suffixed one, so nothing conflicts. An explicit `--effort` is left alone.
  */
 export function agyArgvForAgys(agyArgv = []) {
-  const args = [...agyArgv]
-  const modelIdx = args.indexOf('--model')
-  if (modelIdx === -1 || args.includes('--effort')) return args
-  const model = args[modelIdx + 1]
-  if (typeof model !== 'string') return args
-  const match = new RegExp('^(.*)-(' + AGY_EFFORT_SUFFIXES.join('|') + ')$').exec(model)
-  if (!match || !match[1]) return args
-  args[modelIdx + 1] = match[1]
-  args.push('--effort', match[2])
-  return args
+  return [...agyArgv]
 }
 
 export function agysRunArgv({ profile, agyArgv = [] } = {}) {

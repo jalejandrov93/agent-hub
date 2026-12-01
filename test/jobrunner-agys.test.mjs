@@ -66,9 +66,9 @@ test('startJob wraps agy in agys when AGENT_HUB_AGYS_PROFILE is set', async () =
   assert.equal(captured[0].args[1], 'work')
   assert.equal(captured[0].args[2], '--')
   assert.ok(captured[0].args.includes('--model'))
-  // The -low suffix becomes an explicit --effort so agys does not inject its own.
-  assert.ok(captured[0].args.includes('gemini-3.8-flash'))
-  assert.deepEqual(captured[0].args.slice(captured[0].args.indexOf('--effort'), captured[0].args.indexOf('--effort') + 2), ['--effort', 'low'])
+  // The effort-suffixed model id is passed through; no --effort is added.
+  assert.ok(captured[0].args.includes('gemini-3.8-flash-low'))
+  assert.equal(captured[0].args.includes('--effort'), false)
   // D1: a real agy job's prompt carries the hub-owned guard block prepended
   // to the original task text (coexistence with the agys profile wrapping).
   const promptArg = captured[0].args[captured[0].args.indexOf('-p') + 1]
@@ -199,8 +199,8 @@ test('startJob with AGENT_HUB_AGYS=auto and a faked sync resolver spawns agys ru
   assert.equal(captured[0].cmd, 'agys')
   assert.deepEqual(captured[0].args.slice(0, 3), ['run', 'auto-picked', '--'])
   assert.ok(captured[0].args.includes('--model'))
-  assert.ok(captured[0].args.includes('gemini-3.8-flash'))
-  assert.ok(captured[0].args.includes('--effort'))
+  assert.ok(captured[0].args.some((a) => a.startsWith('gemini-3.8-flash')))
+  assert.equal(captured[0].args.includes('--effort'), false)
 
   const record = jobstore.readResult(job.jobId)
   assert.equal(record.profile, 'auto-picked')

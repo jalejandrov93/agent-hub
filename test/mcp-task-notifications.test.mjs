@@ -14,7 +14,7 @@ process.env.AGENT_HUB_DISABLE_STARTUP_DISCOVERY = '1'
 
 const { createJob, readResult, updateResult } = await import('../src/jobstore.mjs')
 const { buildServer } = await import('../src/index.mjs')
-const { preservePartialWork, buildRerouteTask, isQuotaFailure } = await import('../src/reroute.mjs')
+const { preservePartialWork, buildRerouteTask, isQuotaFailure, isReroutableFailure } = await import('../src/reroute.mjs')
 const { installTaskSupport } = await import('../src/notify/mcp-tasks.mjs')
 const { JobSupervisor } = await import('../src/notify/mcp-supervisor.mjs')
 
@@ -760,4 +760,15 @@ test('the SDK still exposes the request-handler hook that task support wraps (fa
   const supervisor = new JobSupervisor({ cancelJobFn: async () => {} })
   assert.equal(installTaskSupport(mcp, { tools: new Map(), supervisor, readResultFn: readResult }), true)
   // and the real server wires it: a 2026 client with the extension gets a task, so it returned true there too
+})
+
+test('invalid model selection from agy is classified and reroutable to the next candidate', async () => {
+  const { classifyError } = await import('../src/adapters/agy.mjs')
+  const msg = 'invalid model selection (--model "gemini-3.8-flash" --effort "medium"): --effort is not supported for model "gemini-3.8-flash"'
+  const err = classifyError(msg + '\n', { code: 1 })
+  assert.equal(err.kind, 'invalid_model')
+  assert.match(err.message, /--effort is not supported for model/)
+  assert.equal(isReroutableFailure({ status: 'failed', errorKind: err.kind, error: err.message }), true)
+  assert.equal(isReroutableFailure({ status: 'failed', errorKind: 'quota' }), true)
+  assert.equal(isReroutableFailure({ status: 'failed', errorKind: 'crash', error: 'boom' }), false)
 })
