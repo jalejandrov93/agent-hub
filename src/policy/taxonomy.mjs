@@ -16,6 +16,10 @@ export const ERROR_TAXONOMY = {
   // exact same model#variant would fail identically every time, and this
   // must never be mistaken for the model itself crashing.
   no_route: { retry: false },
+  // The CLI rejected the model/flag selection at startup (agy: "invalid model
+  // selection ... --effort is not supported for model"). The same request fails
+  // identically, but the NEXT candidate in the chain can still run it.
+  invalid_model: { retry: false },
 }
 
 /**
@@ -72,6 +76,9 @@ export function classifyError(text, meta = {}) {
   }
   if (/401|403|unauthenticated|unauthorized|not logged in|invalid[ _-]api[ _-]key|forbidden/i.test(raw)) {
     return 'auth'
+  }
+  if (/invalid model selection|is not supported for model/i.test(raw)) {
+    return 'invalid_model'
   }
   if (/429|resource[ _-]exhausted|rate[ _-]limit|quota/i.test(raw)) {
     return 'quota'

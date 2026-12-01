@@ -619,48 +619,20 @@ test('parseAgysQuota tolerantly parses valid json and junk input', () => {
   assert.deepEqual(parseAgysQuota('[]'), {})
 })
 
-test('agysRunArgv/agysAutoArgv split an effort-suffixed model into --model + --effort', () => {
-  // agys injects its own `--effort high` when the caller does not pass one, and
-  // agy rejects that against a suffixed model id. The wrapper must split it.
-  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'gemini-3.8-flash-low', '-p', 'hi'] }), [
-    'run',
-    'work',
-    '--',
-    '--model',
-    'gemini-3.8-flash',
-    '-p',
-    'hi',
-    '--effort',
-    'low',
+test('agysRunArgv/agysAutoArgv pass the model id through without splitting or adding --effort', () => {
+  // Current agy model ids carry the effort tier and agy rejects --effort for
+  // models that do not support it; agys v0.2.43 injects nothing for a suffixed id.
+  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'gemini-4-hydrogen-low', '-p', 'hi'] }), [
+    'run', 'work', '--', '--model', 'gemini-4-hydrogen-low', '-p', 'hi',
   ])
-  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'gemini-3.1-pro-high'] }), [
-    'run',
-    'work',
-    '--',
-    '--model',
-    'gemini-3.1-pro',
-    '--effort',
-    'high',
+  // A model without an effort suffix (no effort support) gets no --effort either.
+  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'gemini-3.8-flash-medium'] }).includes('--effort'), false)
+  assert.deepEqual(agysAutoArgv({ agyArgv: ['--model', 'gemini-3.8-flash'] }), ['auto', '--', '--model', 'gemini-3.8-flash'])
+  // An explicit --effort is left untouched.
+  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'm-low', '--effort', 'low'] }), [
+    'run', 'work', '--', '--model', 'm-low', '--effort', 'low',
   ])
-  // An explicit --effort wins and the model id is left alone.
-  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'gemini-3.8-flash-low', '--effort', 'low'] }), [
-    'run',
-    'work',
-    '--',
-    '--model',
-    'gemini-3.8-flash-low',
-    '--effort',
-    'low',
-  ])
-  // No model, or a model without a known effort suffix: unchanged.
   assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['-p', 'hi'] }), ['run', 'work', '--', '-p', 'hi'])
-  assert.deepEqual(agysRunArgv({ profile: 'work', agyArgv: ['--model', 'gemini-3.8-flash'] }), [
-    'run',
-    'work',
-    '--',
-    '--model',
-    'gemini-3.8-flash',
-  ])
 })
 
 test('agysRunArgv and agysAutoArgv build correct argv arrays', () => {
@@ -759,9 +731,8 @@ test('runAgyWithProfile invokes agys run when profile given, or falls back to ag
   assert.equal(res1.code, 0)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].cmd, 'agys')
-  // The effort suffix moves out of the model id so agys cannot inject its own
-  // --effort high (which agy rejects against a suffixed model).
-  assert.deepEqual(calls[0].args, ['run', 'work', '--', '-p', 'test prompt', '--model', 'gemini-3.8-flash', '--effort', 'high'])
+  // The model id is passed through; no --effort is added.
+  assert.deepEqual(calls[0].args, ['run', 'work', '--', '-p', 'test prompt', '--model', 'gemini-3.8-flash-high'])
 
   // 2. Fallback when profile is falsy
   calls = []
