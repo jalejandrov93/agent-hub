@@ -161,6 +161,9 @@ export function classifyError(stdout, exitInfo = {}) {
       if (/429|RESOURCE_EXHAUSTED|quota reached/i.test(providerError)) {
         return { kind: 'quota', retriable: true, message: providerError || 'agy quota exhausted', partialText, sessionId }
       }
+      if (/invalid model selection|is not supported for model|unknown flag/i.test(providerError)) {
+        return { kind: 'invalid_model', retriable: false, message: providerError, partialText, sessionId }
+      }
       if (/not logged in|unauthenticated|401/i.test(providerError)) {
         return { kind: 'auth', retriable: false, message: providerError || 'agy not authenticated', partialText, sessionId }
       }
@@ -169,6 +172,10 @@ export function classifyError(stdout, exitInfo = {}) {
     return { kind: 'crash', retriable: false, message: `agy status=${resultEnvelope.status}`, partialText, sessionId }
   }
 
+  const invalid = stdout.match(/invalid model selection[^\r\n]*|[^\r\n]*is not supported for model[^\r\n]*/i)
+  if (invalid) {
+    return { kind: 'invalid_model', retriable: false, message: invalid[0].trim() }
+  }
   if (/429|RESOURCE_EXHAUSTED/i.test(stdout)) {
     return { kind: 'quota', retriable: true, message: 'agy quota exhausted (429/RESOURCE_EXHAUSTED)' }
   }

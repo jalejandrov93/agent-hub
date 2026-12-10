@@ -29,6 +29,7 @@ export const POLICY_TABLE = {
   // fail identically), but DO fall back -- a different chain candidate (a
   // different model, or the same model without that variant) may well work.
   no_route: { retry: false, resume: false, fallback: true, escalation: 'human' },
+  invalid_model: { retry: false, resume: false, fallback: true, escalation: 'human' },
 }
 
 /**

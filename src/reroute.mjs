@@ -31,6 +31,17 @@ export function isQuotaFailure(record) {
   return classifyError(record.error ?? '', { errorKind: record.errorKind }) === 'quota'
 }
 
+/** A finished job the CLI refused at startup over its model/flag selection (the next candidate may accept it). */
+export function isInvalidModelFailure(record) {
+  if (!record || record.status !== 'failed') return false
+  return classifyError(record.error ?? '', { errorKind: record.errorKind }) === 'invalid_model'
+}
+
+/** A failure that moves on to the next routed fallback: quota or an invalid model selection. */
+export function isReroutableFailure(record) {
+  return isQuotaFailure(record) || isInvalidModelFailure(record)
+}
+
 /**
  * A write job's partial work. A job running in a worktree left its edits in
  * place already. A scoped writer's edits live in a scratch copy that is gone,
@@ -109,7 +120,7 @@ function ageMs(iso, now) {
 export function reroutePendingFor(record, now = Date.now()) {
   if (!record || record.reroutedTo || record.rerouteCancelled) return false
   if (record.reroutePending) return ageMs(record.reroutePendingAt ?? record.updatedAt, now) < REROUTE_DECISION_TTL_MS
-  if (record.rerouteArmed && isQuotaFailure(record)) return ageMs(record.updatedAt, now) < REROUTE_DECISION_TTL_MS
+  if (record.rerouteArmed && isReroutableFailure(record)) return ageMs(record.updatedAt, now) < REROUTE_DECISION_TTL_MS
   return false
 }
 

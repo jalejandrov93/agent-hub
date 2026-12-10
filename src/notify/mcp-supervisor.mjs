@@ -16,7 +16,7 @@
  */
 import { watchJobUntilTerminal, buildJobNotice, noticeText, mergeAttempts } from './mcp-jobs.mjs'
 import { readResult as defaultReadResult, updateResult } from '../jobstore.mjs'
-import { isQuotaFailure, buildRerouteTask, preservePartialWork } from '../reroute.mjs'
+import { isReroutableFailure, buildRerouteTask, preservePartialWork } from '../reroute.mjs'
 
 const RESTART_LOCK_RETRIES = 6
 const RESTART_LOCK_WAIT_MS = 250
@@ -145,7 +145,7 @@ export class JobSupervisor {
       tracker.attempts = mergeAttempts(tracker.attempts, record)
       tracker.lastUpdatedAt = new Date().toISOString()
 
-      const canReroute = reroute && this.#mayReroute(reroute, tracker, remaining) && isQuotaFailure(record) && !this.#stopped(tracker, record.jobId)
+      const canReroute = reroute && this.#mayReroute(reroute, tracker, remaining) && isReroutableFailure(record) && !this.#stopped(tracker, record.jobId)
       if (canReroute) {
         const next = remaining.shift()
         // Read-side views report this job as still going while the next attempt starts.
