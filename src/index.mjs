@@ -21,6 +21,7 @@ import { planTaskTool, executePlanTool } from './tools/planner.mjs'
 import { learningProposeTool, learningProbeTool, learningProbeResultTool } from './tools/learnings.mjs'
 import { agentSendMessageTool, agentInboxTool, agentAckTool, agentPeersTool } from './tools/messaging.mjs'
 import { scheduleStartupDiscovery, scheduleQuotaWarmup } from './startup.mjs'
+import { isToolEnabled, resolveToolset } from './toolsets.mjs'
 import { dispatch } from './dispatch.mjs'
 import { cancelJob } from './jobrunner.mjs'
 import { installTaskSupport, tasksEnabled, TASKS_CAPABILITIES } from './notify/mcp-tasks.mjs'
@@ -256,6 +257,9 @@ export function captureClientHintFromServer(server = mcpServerRef) {
 export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } = {}) {
   const withTasks = tasksEnabled(env)
   const channelOnly = channelEnabled(env)
+  // Resolved once per server build: AGENT_HUB_TOOLSET=core registers only the
+  // names in TOOLSETS.core; unset or "full" registers everything (allow: null).
+  const toolset = resolveToolset(env)
   const dispatchFn = deps.dispatch ?? dispatch
   const delegateFn = deps.delegateTool ?? delegateTool
   const server = new McpServer(
@@ -282,6 +286,9 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
   // consumer) can list {name, title, description} with zero drift and zero
   // MCP connection. Pure data — importing this module must never connect.
   const register = (name, def, handler) => {
+    // A tool outside the active toolset is not exposed at all: skip both the
+    // registry mirror (GET /api/tools) and the MCP registration.
+    if (!isToolEnabled(toolset, name)) return
     TOOLS.push({ name, ...def })
     // zod 4 / Standard Schema: a raw shape ({field: z.string()}) is wrapped in z.object().
     const inputSchema = def.inputSchema && typeof def.inputSchema.safeParse !== 'function' ? z.object(def.inputSchema) : def.inputSchema

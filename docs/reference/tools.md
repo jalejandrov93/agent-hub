@@ -58,3 +58,28 @@ JSON for compatibility).
 | `adversarial-review` | `{goal, cwd, files?}` | Get a second, independently-hosted opinion in parallel with a third CLI |
 | `guided-write` | `{goal, cwd, files?}` | Plan → review → execute → delivery-review a non-trivial write, staying in one session via `job_reply` |
 
+## Toolset profiles
+
+`AGENT_HUB_TOOLSET` selects which MCP tools the server registers:
+
+| Profile | Tools | When to use |
+|---|---|---|
+| `full` (default) | Every tool documented above. Unset behaves like `full`. | Hosts with tool search or room for a large tool list. |
+| `core` | 12 tools: `agents_status`, `agents_quota`, `route`, `dispatch`, `delegate`, `job_wait`, `job_status`, `job_result`, `job_cancel`, `job_reply`, `jules_delegate`, `learning_propose`. | Hosts without tool search, or smaller orchestrator models that degrade with many tools. Covers routing, dispatch, waiting/reading/canceling jobs, replies, Jules delegation, and learning proposals. |
+
+Tools outside the active profile are not registered at all. Under `core` that means the `agent_*` messaging tools, `task_*` assignments, `agents_metrics`, `execution_graph`, `plan_task`, `execute_plan`, the other `jules_*` tools, and `learning_probe`/`learning_probe_result` are absent. Any value other than `full` or `core` falls back to `full` and logs one warning line.
+
+Set it in the MCP client config `env`:
+
+```json
+{
+  "mcpServers": {
+    "agent-hub": {
+      "env": { "AGENT_HUB_TOOLSET": "core" }
+    }
+  }
+}
+```
+
+For Claude Code: `mcpServers['agent-hub'].env.AGENT_HUB_TOOLSET = "core"`.
+

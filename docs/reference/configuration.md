@@ -17,6 +17,7 @@
 | `AGENT_HUB_MCP_TASKS` | `off` (or `0`/`false`) turns off the MCP tasks extension for `delegate`/`dispatch`: it is no longer advertised and a tasks client gets plain results. Default on. See [Job notifications over MCP](../execution.md#job-notifications-over-mcp). |
 | `AGENT_HUB_REROUTE` | `off` (or `0`/`false`) stops an MCP `dispatch` from continuing on the next fallback when a started job fails on quota. Default on. |
 | `AGENT_HUB_REROUTE_MAX` | Maximum reroutes per MCP `dispatch` call (default 3). |
+| `AGENT_HUB_TOOLSET` | MCP toolset profile: `full` (default, all tools) or `core` (12 routing/job essentials plus `jules_delegate` and `learning_propose`, for hosts without tool search or smaller orchestrator models). Any other value falls back to `full` with a warning. See [Toolset profiles](tools.md#toolset-profiles). |
 | `AGENT_HUB_CHANNEL` | `1` makes the server a Claude Code channel on legacy 2025-era connections: it declares `experimental['claude/channel']` and pushes one `<channel>` event when a job started by a plain `delegate`/`dispatch` call ends. Default off; Claude Code must also load the server as a channel. |
 | `AGENT_HUB_LEASE_TTL_MS` | Lease TTL in milliseconds for write-mode worktree locks (default 120,000 ms / 2 min). |
 | `AGENT_HUB_DISABLE_STARTUP_DISCOVERY` | `1` skips the background discovery pass on MCP startup. Used by tests that boot the real stdio server and must not spawn a real CLI as a side effect. |
