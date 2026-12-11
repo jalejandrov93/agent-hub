@@ -67,9 +67,11 @@ limited, and every call carries a baseline of about 17,000 input tokens (its own
 system prompt), even for a one-word reply. Batch questions into one task. Model
 `default` means the CLI's own default model, so no model name is guessed.
 
-A `{agent: 'claude', model: 'haiku'|'sonnet'|'opus'}` candidate is a Claude
-Code subagent tier, run by the caller through its own Agent tool — it is
-never CLI-preflighted or breaker-checked. A candidate is filtered out of the
+A `{agent: 'claude', model: 'haiku'|'sonnet'|'opus'}` candidate is a
+host-run tier: `route()` marks it `runsOn: 'host'`, meaning the calling
+orchestrator runs it in its own loop (Claude Code: its Agent tool; another
+host: its own model or native subagents), never the hub — it is never
+CLI-preflighted or breaker-checked. A candidate is filtered out of the
 chain (and reported in the result's `skipped` list, with a reason) when it
 is manually held, its CLI was not found on `PATH`, its cached preflight is
 `unavailable`, or its circuit breaker is open. `route()` is advisory: it
@@ -250,7 +252,11 @@ still enters a chain only through an accepted `add_candidate` proposal.
 ## Learnings
 
 `learning_propose` records a short gotcha about an agent, model or task type as
-`pending`; a human approves or rejects it in the dashboard. Approved learnings
+`pending`. An optional `kind` (`gotcha`, the default, or `harness_issue`)
+separates prompt-worthy gotchas from environment friction (broken
+credentials, a tool that failed silently, desynced profiles): a
+`harness_issue` is for the human reviewing the dashboard and is never
+prepended to a prompt; a human approves or rejects it in the dashboard. Approved learnings
 that match a job are prepended, most specific first, to the prompt of a
 **root** turn only — at most 3, each up to 300 characters — as a
 `<hub-learnings>` advisory block; a reply turn continues a conversation that

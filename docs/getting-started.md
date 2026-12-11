@@ -66,22 +66,24 @@ stdio transport, so no `--transport` flag is needed for this. `--scope user`
 registers it for every project; use `--scope local` (the default) to
 register it only in the current project instead.
 
-### Install the skills
+### Install the skill
 
-Two skills ship in `skills/` and are picked up by Claude Code once symlinked
-into its skills directory:
+One skill ships in `skills/`. It follows the open Agent Skills layout (a
+self-contained folder with relative `references/` and `scripts/`), so any
+host that loads skills from a directory can use it. For Claude Code:
 
 ```bash
 ln -s /path/to/agent-hub/skills/multi-agent-orchestrator ~/.claude/skills/multi-agent-orchestrator
-ln -s /path/to/agent-hub/skills/agy-delegate ~/.claude/skills/agy-delegate
 ```
 
-`multi-agent-orchestrator` documents the full delegation loop
-(`agents_status → route → delegate → job_wait/job_status → job_result →
-synthesize`) and the break-even rule for when delegating is worth it.
-`agy-delegate` is a thin pointer to it plus a no-MCP fallback script
-(`scripts/agy-run.sh`) for delegating directly to `agy` when the
-MCP server is not registered in the current session.
+Hosts that read `.agents/skills/` (or their own skills directory) take the
+same folder. `multi-agent-orchestrator` covers when delegating is worth it
+(the break-even rule), `dispatch` as the default execution path, worker
+briefs, and per-agent references (agy and multi-account `agys`, opencode,
+copilot, codex, Jules). Its `scripts/agy-run.sh` is a no-MCP fallback for
+delegating directly to `agy` when the MCP server is not registered in the
+current session. The former `agy-delegate` skill was merged into it; remove
+an old `~/.claude/skills/agy-delegate` symlink if you had one.
 
 ### Optional: Claude Code hooks
 

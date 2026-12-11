@@ -22,9 +22,9 @@ const CODEX_GATED_TASK_TYPES = new Set(['triage', 'mechanical-edit'])
 
 /**
  * The delegation map from the plan, expressed as ordered candidate chains.
- * Claude subagent tiers are {agent:'claude', model:'haiku'|'sonnet'|'opus'}
- * — the caller (Claude Code itself) runs those via the Agent tool; they are
- * never preflighted or breaker-checked here.
+ * Host-run tiers are {agent:'claude', model:'haiku'|'sonnet'|'opus'} (marked
+ * `runsOn: 'host'` in route() results) — run it in your own loop (or your
+ * host's native subagents); they are never preflighted or breaker-checked here.
  *
  * opencode steps name a pool (`@free`, `@go`) instead of a model id: the
  * catalog churns, so route() expands a pool to the models the user allowed
@@ -454,6 +454,9 @@ export async function route({
     let candidate = q ? { ...c, quota: q } : { ...c }
     if (isAgysSet && c.agent === 'agy') {
       candidate = { ...candidate, profiles: [...agysProfilesFor(c.model)] }
+    }
+    if (c.agent === 'claude') {
+      candidate = { ...candidate, runsOn: 'host' }
     }
     return candidate
   }

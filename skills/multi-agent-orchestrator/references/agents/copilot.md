@@ -40,11 +40,7 @@ model the plan actually grants. **Route to `auto` for every task type; treat any
 
 copilot auto-updates its own binary — do not assume a pinned CLI version.
 
-> Author's setup (verified live, 2026-09): every explicit id tried (`gpt-5-mini`, `gpt-4.1`,
-> `gpt-5.4-mini`, `gpt-5.3-codex`, `gpt-5.4`, `claude-sonnet-4.6`, `claude-haiku-4.5`,
-> `gpt-5.6-luna`) was rejected; only `auto` worked, silently resolving to `gpt-5.6-luna` — an id
-> that does not even appear in `help config`. Binary version observed jumping 1.0.31 → 1.0.83
-> mid-session.
+In live testing on a Copilot subscription, explicit model ids were rejected and only `auto` worked.
 
 ## Health / quota signal
 

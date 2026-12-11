@@ -44,6 +44,20 @@ function withRerouteOverlay(result, env = process.env) {
   }
 }
 
+function computeTiming(result, nowMs = Date.now()) {
+  const startRaw = result.startedAt ?? result.createdAt
+  const startMs = startRaw ? Date.parse(startRaw) : NaN
+  const isTerminal = TERMINAL_STATUSES.has(result.status)
+  const endRaw = isTerminal ? (result.finishedAt ?? result.updatedAt) : null
+  const endMs = isTerminal ? (endRaw ? Date.parse(endRaw) : NaN) : nowMs
+  const elapsedS =
+    Number.isFinite(startMs) && Number.isFinite(endMs)
+      ? Math.round(Math.max(0, endMs - startMs) / 100) / 10
+      : null
+  const timeoutS = typeof result.timeoutS === 'number' && Number.isFinite(result.timeoutS) ? result.timeoutS : null
+  return { elapsedS, timeoutS }
+}
+
 function jobStatusView(result) {
   result = withRerouteOverlay(result)
   return {
@@ -58,6 +72,7 @@ function jobStatusView(result) {
     error: result.error ?? null,
     createdAt: result.createdAt,
     updatedAt: result.updatedAt,
+    timing: computeTiming(result),
     // D2 (agy-hub-verification): hub-run verification result, present only
     // when the job was given a `verify` array (docs/verification.md).
     verification: result.verification ?? null,

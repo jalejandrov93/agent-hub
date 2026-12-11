@@ -336,12 +336,18 @@ export function readResult(jobId, env = process.env) {
  * through updateJsonLocked (not a plain writeFileSync) to make the whole
  * sequence atomic across processes, never just the final write.
  */
+const JOB_TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'canceled'])
+
 export function updateResult(jobId, patchOrUpdater, env = process.env) {
   readResult(jobId, env) // throws `job not found: ${jobId}` if result.json does not exist
   const updatedAt = new Date().toISOString()
   return updateJsonLocked(resultPath(jobId, env), (current) => {
     const patch = typeof patchOrUpdater === 'function' ? patchOrUpdater(current) : patchOrUpdater
     const next = { ...current, ...patch, updatedAt }
+    // finishedAt is written once, on the first transition into a terminal
+    // status, so later patches (verification, scratch-write apply, probes)
+    // never move the end time that timing.elapsedS freezes on.
+    if (!current.finishedAt && JOB_TERMINAL_STATUSES.has(next.status)) next.finishedAt = updatedAt
     // cancelJob (dashboard process) and finishJob (MCP process) race: a finish
     // computed from a record read before the cancel must not resurrect the job
     // as succeeded/failed. Cancellation wins on status; everything else may

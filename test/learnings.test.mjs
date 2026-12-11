@@ -68,6 +68,7 @@ test('proposeLearning stores a pending learning and appends a learning.proposed 
   assert.equal(learning.taskType, 'recon')
   assert.equal(learning.text, 'hangs on long prompts')
   assert.equal(learning.status, 'pending')
+  assert.equal(learning.kind, 'gotcha')
   assert.equal(learning.source, 'mcp')
   assert.equal(learning.sourceJobId, null)
   assert.equal(learning.decidedAt, null)
@@ -323,4 +324,84 @@ test('augmentTask prepends a <hub-learnings> block with bullet points and defens
       'original task',
     ].join('\n')
   )
+})
+
+// --- kind (gotcha | harness_issue) ---
+
+test('proposeLearning persists explicit harness_issue kind and listLearnings returns it', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { proposeLearning, listLearnings } = await fresh(home)
+
+  const learning = await proposeLearning(
+    { agent: 'agy', kind: 'harness_issue', text: 'profile quota cache is desynced' },
+    env
+  )
+  assert.equal(learning.kind, 'harness_issue')
+
+  const listed = listLearnings({}, env)
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].kind, 'harness_issue')
+})
+
+test('proposeLearning rejects invalid kind', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { proposeLearning } = await fresh(home)
+
+  assert.throws(() => proposeLearning({ kind: 'invalid_kind', text: 'bad kind' }, env))
+})
+
+test('selectLearnings excludes approved harness_issue learnings', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { proposeLearning, decideLearning, selectLearnings } = await fresh(home)
+
+  const gotcha = await proposeLearning({ agent: 'agy', kind: 'gotcha', text: 'keep diffs small' }, env)
+  decideLearning(gotcha.id, 'approved', env)
+
+  const harnessIssue = await proposeLearning({ agent: 'agy', kind: 'harness_issue', text: 'broken credentials in profile' }, env)
+  decideLearning(harnessIssue.id, 'approved', env)
+
+  const selected = selectLearnings({ agent: 'agy', model: 'x', taskType: 'recon', env })
+  assert.deepEqual(
+    selected.map((l) => l.id),
+    [gotcha.id]
+  )
+})
+
+test('legacy stored learnings without kind read as gotcha in listLearnings and selectLearnings', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  fs.writeFileSync(
+    path.join(home, 'learnings.json'),
+    JSON.stringify({
+      version: 1,
+      learnings: [
+        {
+          id: 'learn-legacy-1',
+          agent: 'agy',
+          model: null,
+          taskType: null,
+          text: 'legacy note without kind',
+          status: 'approved',
+          source: 'mcp',
+          sourceJobId: null,
+          createdAt: '2026-09-11T10:05:00.000Z',
+          decidedAt: '2026-09-11T11:00:00.000Z',
+        },
+      ],
+    })
+  )
+
+  const { listLearnings, selectLearnings } = await fresh(home)
+
+  const listed = listLearnings({}, env)
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].kind, 'gotcha')
+
+  const selected = selectLearnings({ agent: 'agy', model: 'x', taskType: 'recon', env })
+  assert.equal(selected.length, 1)
+  assert.equal(selected[0].id, 'learn-legacy-1')
+  assert.equal(selected[0].kind, 'gotcha')
 })

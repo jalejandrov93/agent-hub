@@ -51,6 +51,11 @@ from who chose it:
 - **No `mode`**: each step's declared mode wins, falling back to `read`, and
   the dispatch itself reserves no per-cwd write lock (unchanged behavior).
   The MCP tool passes an omitted `mode` through as omitted.
+- A scoped writer's task (`mode: 'write'` + `writeScope`, any agent) is
+  prefixed by the hub with a guard telling the agent not to run `git reset`,
+  `git checkout -- <path>`, `git restore` or `git stash`: the scratch copy
+  starts with your uncommitted changes, so a rewind there would become a diff
+  that reverts them when applied.
 - **`writeScope`** is never silently dropped: it requires an explicit
   `mode: 'write'` and is rejected before routing, reservation or any job
   otherwise (`writeScope requires mode "write" (the effective mode for this
