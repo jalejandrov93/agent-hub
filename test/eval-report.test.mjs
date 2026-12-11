@@ -18,7 +18,7 @@ test('summarize returns empty summary on empty input', () => {
     totalJobs: 0,
     byAgentModel: [],
     tokens: 0,
-    costUsd: 0,
+    costUsd: null,
     verification: { ran: 0, passed: 0, failed: 0, skipped: 0 },
     errorKinds: {},
     profiles: {},
@@ -188,6 +188,7 @@ test('summarize computes byAgentModel, tokens, costUsd with nulls, verification,
       succeeded: 1,
       failed: 1,
       canceled: 0,
+      nonTerminal: 0,
       successRate: 0.5,
     },
     {
@@ -197,6 +198,7 @@ test('summarize computes byAgentModel, tokens, costUsd with nulls, verification,
       succeeded: 1,
       failed: 0,
       canceled: 0,
+      nonTerminal: 0,
       successRate: 1,
     },
     {
@@ -206,6 +208,7 @@ test('summarize computes byAgentModel, tokens, costUsd with nulls, verification,
       succeeded: 1,
       failed: 0,
       canceled: 0,
+      nonTerminal: 1,
       successRate: 0.5,
     },
   ])
@@ -290,7 +293,7 @@ test('CLI reads jobs from AGENT_HUB_HOME via jobstore and outputs JSON with --js
 
   assert.equal(parsed.totalJobs, 1)
   assert.equal(parsed.tokens, 450)
-  assert.equal(parsed.costUsd, 0)
+  assert.equal(parsed.costUsd, null, 'no job reported a numeric cost, so cost is unknown rather than $0')
   assert.deepEqual(parsed.verification, { ran: 1, passed: 1, failed: 0, skipped: 0 })
   assert.deepEqual(parsed.profiles, { acct1: 1 })
   assert.equal(parsed.discardedPaths, 1)

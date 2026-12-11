@@ -90,6 +90,7 @@ export function summarize(jobs, { since = null, until = null, labelPrefix = null
   const buckets = new Map()
   let tokens = 0
   let costSum = 0
+  let costKnown = false
   const verification = { ran: 0, passed: 0, failed: 0, skipped: 0 }
   const errorKinds = {}
   const profiles = {}
@@ -102,18 +103,20 @@ export function summarize(jobs, { since = null, until = null, labelPrefix = null
     const bucketKey = `${agent}\0${model}`
     let bucket = buckets.get(bucketKey)
     if (!bucket) {
-      bucket = { agent, model, count: 0, succeeded: 0, failed: 0, canceled: 0 }
+      bucket = { agent, model, count: 0, succeeded: 0, failed: 0, canceled: 0, nonTerminal: 0 }
       buckets.set(bucketKey, bucket)
     }
     bucket.count += 1
     if (job.status === 'succeeded') bucket.succeeded += 1
     else if (job.status === 'failed') bucket.failed += 1
     else if (job.status === 'canceled') bucket.canceled += 1
+    else bucket.nonTerminal += 1 // queued/running: explains count > succeeded+failed+canceled
 
     tokens += extractTokenCount(job.tokens)
 
     if (typeof job.costUsd === 'number' && Number.isFinite(job.costUsd)) {
       costSum += job.costUsd
+      costKnown = true
     }
 
     if (job.verification && typeof job.verification === 'object') {
@@ -172,7 +175,8 @@ export function summarize(jobs, { since = null, until = null, labelPrefix = null
     totalJobs: matched.length,
     byAgentModel,
     tokens,
-    costUsd: roundTo(costSum, 6),
+    // null when no matched job reported a numeric cost, so "unknown" is not shown as $0.
+    costUsd: costKnown ? roundTo(costSum, 6) : null,
     verification,
     errorKinds: sortObjectKeys(errorKinds),
     profiles: sortObjectKeys(profiles),
@@ -215,7 +219,7 @@ export function formatHumanReport(report) {
     return lines.join('\n')
   }
 
-  lines.push(`Tokens: ${report.tokens}  Cost USD: $${report.costUsd.toFixed(4)}`)
+  lines.push(`Tokens: ${report.tokens}  Cost USD: ${report.costUsd == null ? 'unknown' : '$' + report.costUsd.toFixed(4)}`)
   lines.push(
     `Elapsed (terminal n=${report.elapsed.samples}): p50=${report.elapsed.p50 ?? '-'}s  p95=${report.elapsed.p95 ?? '-'}s`
   )
@@ -233,6 +237,7 @@ export function formatHumanReport(report) {
       { header: 'Count', value: (r) => r.count },
       { header: 'Succeeded', value: (r) => r.succeeded },
       { header: 'Failed', value: (r) => r.failed },
+      { header: 'Running', value: (r) => r.nonTerminal },
       { header: 'SuccessRate', value: (r) => (r.successRate == null ? '-' : `${(r.successRate * 100).toFixed(1)}%`) },
     ])
   )

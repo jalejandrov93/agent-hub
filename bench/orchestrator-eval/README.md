@@ -40,7 +40,7 @@ A human-driven before/after evaluation protocol and reporting kit for comparing 
    - `tokens` sum and `costUsd` sum (nulls ignored)
    - `verification` (`{ ran, passed, failed, skipped }`)
    - `errorKinds` histogram and `profiles` (`agys` profiles used)
-   - `elapsed` (`p50` / `p95` seconds across terminal jobs, using `finishedAt ?? updatedAt` minus `createdAt`)
+   - `elapsed` (`p50` / `p95` seconds across terminal jobs, using `finishedAt ?? updatedAt` minus `createdAt`); exact only for jobs recorded after the hub started writing `finishedAt` — older jobs fall back to `updatedAt`, which later patches such as verification can move, so compare windows recorded on the same hub version
    - `discardedPaths` count for scoped writers
 
 5. **Score each scenario**
