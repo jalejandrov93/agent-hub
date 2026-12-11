@@ -14,7 +14,8 @@ Branch: `feat/skills-v3-refactor` · Delivery: ask-on-risk · Test runner: `npm 
 - S7 (P1) `route` marks host-run candidates (`agent:'claude'`) with an additive field so a non-Claude orchestrator knows to run them itself (no change to existing `agent` values).
 - S8 (P1) `job_status` / `job_wait` responses carry `timing: {elapsedS, timeoutS}`.
 - S9 (P1) `learning_propose` accepts an optional `kind: 'gotcha' | 'harness_issue'` (default `gotcha`).
-- Out of scope (P2/P3, not authorized yet): reducing/merging the 34 MCP tools; the before/after eval set.
+- S10 (P2, authorized L8) Opt-in reduced tool surface: `AGENT_HUB_TOOLSET=full|core` (default `full`, unchanged); `core` = agents_status, agents_quota, route, dispatch, delegate, job_wait, job_status, job_result, job_cancel, job_reply, jules_delegate, learning_propose; invalid value → full + stderr warning. No tool removed or renamed (contract preserved).
+- S11 (P3, authorized L8) Before/after eval kit: `bench/orchestrator-eval/` (14 scenarios + protocol) and `npm run eval:report` summarizing hub jobs in a window. Running the eval itself needs a human driving two orchestrators.
 
 ## Tasks
 
@@ -25,6 +26,10 @@ Branch: `feat/skills-v3-refactor` · Delivery: ask-on-risk · Test runner: `npm 
 | T3 | S6,S9 | delegated: agy gemini-4-hydrogen-high scoped writer | done (83/83 focused); fix kind optional on input | 4ef31ea, cb59f59 |
 | T4 | S7,S8 | delegated: agy gemini-4-hydrogen-high scoped writer | done (170/170 focused) | 4ef31ea |
 | T5 | S4 | inline | done | ab26e30, 4ef31ea |
+| T7 | S10 | delegated: opencode `opencode-go/deepseek-v4.1-flash` scoped writer | running | |
+| T8 | S11 | delegated: agy gemini-4-hydrogen-high (agys auto) scoped writer | running | |
+| T9 | S10,S11 docs | delegated: opencode `opencode/deepseek-v4.1-flash-free` scoped writer | running | |
+| T10 | S10,S11 | delegated: Claude Sonnet verifier, then reinstall | pending | |
 | T6 | all | delegated: Claude Sonnet verifiers | done: skills S1-S5 PASS, code S6-S9 PASS (148/148); medium finding fixed | 6a2224e |
 
 Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as writers, parallelized, with Sonnet validating; T1-T4 have disjoint write scopes.
@@ -38,3 +43,4 @@ Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as
 - L5 Writers T1-T4 ran in parallel (~2-3 min each). Sonnet skill verifier: S1-S5 PASS, no blockers; 2 major (agents_quota rule, verify detail) + minors fixed inline. Full suite 1949/1951; the 2 failures (policy.test.mjs executeWithPolicy single fallback; chaos/jules-failure 5xx) reproduce on baseline HEAD (pre-existing). Dashboard build caught `kind` required in TS (zod `.default` on input) -> fixed in cb59f59. Note: `npm test` does not type-check the dashboard; `npm run build` does.
 - L6 Installed runtime copy from feat/skills-v3-refactor (cb59f59, `install:local --allow-branch --restart`); removed stale `~/.claude/skills/agy-delegate` symlink; smoke test: route runsOn host OK, guard exported, selftest passed. Next: user reconnects MCP and tests; P2 (toolset profile) and P3 (eval set) not authorized yet.
 - L7 (2026-12-11, user): "listo reconecte valida". Live MCP check after reconnect: route recon fallback claude haiku carries runsOn host; dispatch recon on agy hydrogen-low succeeded (9 reference files listed correctly); job_status timing {elapsedS 8.9, timeoutS 300}. Sonnet code verifier: S6-S9 PASS, no blockers; medium: terminal elapsedS froze on updatedAt, which post-terminal patches move -> jobstore.updateResult now records finishedAt once (RED observed, 8/8 timing tests, full suite 1952/1954 with the 2 pre-existing failures). Reinstalled 6a2224e.
+- L8 (2026-12-11, user): "listo voy a estar ausente entonces implementa todo el plan hassta el final, delegando y usando agentes opencode go  deepseek v4.1 flash, modelos free y agys, valida sonnet, y al finalizar reinstalas el mcp con los ajustes."
