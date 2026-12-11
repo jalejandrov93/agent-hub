@@ -20,12 +20,12 @@ Branch: `feat/skills-v3-refactor` · Delivery: ask-on-risk · Test runner: `npm 
 
 | ID | S# | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1-S3 | delegated: agy gemini-4-hydrogen-high scoped writer (SKILL.md + references/*.md + hosts/) | pending | |
-| T2 | S1,S4,S5 | delegated: agy gemini-4-hydrogen-high scoped writer (references/agents/*) | pending | |
-| T3 | S6,S9 | delegated: agy gemini-4-hydrogen-high scoped writer (jobrunner, learnings, schemas, index) | pending | |
-| T4 | S7,S8 | delegated: agy gemini-4-hydrogen-high scoped writer (router, tools/jobs) | pending | |
-| T5 | S4 | inline: delete `skills/agy-delegate`, update docs/CHANGELOG | pending | |
-| T6 | all | delegated: Claude Sonnet independent verifier over the whole diff | pending | |
+| T1 | S1-S3 | delegated: agy gemini-4-hydrogen-high scoped writer | done (verify 3/3; Sonnet PASS + 8 fixes inline) | ab26e30 |
+| T2 | S1,S4,S5 | delegated: agy gemini-4-hydrogen-high scoped writer | done (verify 3/3; Sonnet PASS) | ab26e30 |
+| T3 | S6,S9 | delegated: agy gemini-4-hydrogen-high scoped writer | done (83/83 focused); fix kind optional on input | 4ef31ea, cb59f59 |
+| T4 | S7,S8 | delegated: agy gemini-4-hydrogen-high scoped writer | done (170/170 focused) | 4ef31ea |
+| T5 | S4 | inline | done | ab26e30, 4ef31ea |
+| T6 | all | delegated: Claude Sonnet verifiers (skills done; code pending) | in progress | |
 
 Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as writers, parallelized, with Sonnet validating; T1-T4 have disjoint write scopes.
 
@@ -35,3 +35,5 @@ Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as
 - L2 (2026-12-11, user): "si dale, se fusiona"
 - L3 (2026-12-11, user): "inicia implemetnacion usa agentes para implementar del agent hub gemini 4 y sonnet valida, paraleliza lo que mas puedas para que se complete lo mas rapido posible los ajustes"
 - L4 Verification of the audit: counts confirmed (499 lines, 23 never / 20 do-not / 43 Claude refs, 0 `agys`). Corrections: the hub exposes 34 tools (not 28); clientInfo harness detection already exists (`src/harness/registry.mjs`); `route` already annotates quota; the agy no-tests guard already exists (`src/adapters/agy.mjs:22`). `agy-run.sh` moved to `skills/multi-agent-orchestrator/scripts/` (git mv) before writers launch.
+- L5 Writers T1-T4 ran in parallel (~2-3 min each). Sonnet skill verifier: S1-S5 PASS, no blockers; 2 major (agents_quota rule, verify detail) + minors fixed inline. Full suite 1949/1951; the 2 failures (policy.test.mjs executeWithPolicy single fallback; chaos/jules-failure 5xx) reproduce on baseline HEAD (pre-existing). Dashboard build caught `kind` required in TS (zod `.default` on input) -> fixed in cb59f59. Note: `npm test` does not type-check the dashboard; `npm run build` does.
+- L6 Installed runtime copy from feat/skills-v3-refactor (cb59f59, `install:local --allow-branch --restart`); removed stale `~/.claude/skills/agy-delegate` symlink; smoke test: route runsOn host OK, guard exported, selftest passed. Next: user reconnects MCP and tests; P2 (toolset profile) and P3 (eval set) not authorized yet.
