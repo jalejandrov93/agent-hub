@@ -56,7 +56,7 @@ test('terminal job freezes timing.elapsedS at finish time', async () => {
     job.jobId,
     {
       createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:12.340Z',
+      finishedAt: '2026-01-01T00:00:12.340Z',
     },
     env
   )
@@ -81,7 +81,7 @@ test('timing.elapsedS prefers startedAt over createdAt when present', async () =
     {
       createdAt: '2026-01-01T00:00:00.000Z',
       startedAt: '2026-01-01T00:00:05.000Z',
-      updatedAt: '2026-01-01T00:00:09.240Z',
+      finishedAt: '2026-01-01T00:00:09.240Z',
     },
     env
   )
@@ -101,7 +101,7 @@ test('record with no timeoutS reports timing.timeoutS as null', async () => {
     job.jobId,
     {
       createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:01.000Z',
+      finishedAt: '2026-01-01T00:00:01.000Z',
       timeoutS: undefined,
     },
     env
@@ -122,7 +122,7 @@ test('job_wait fan-out entries carry timing on each job', async () => {
     terminal.jobId,
     {
       createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:03.500Z',
+      finishedAt: '2026-01-01T00:00:03.500Z',
     },
     env
   )
@@ -137,4 +137,46 @@ test('job_wait fan-out entries carry timing on each job', async () => {
   assert.deepEqual(res.jobs[0].timing, { elapsedS: 3.5, timeoutS: 45 })
   assert.ok(res.jobs[1].timing.elapsedS > 0 && res.jobs[1].timing.elapsedS >= 1.5)
   assert.equal(res.jobs[1].timing.timeoutS, 90)
+})
+
+test('terminal elapsedS stays frozen when the record is patched after it finished (finishedAt set once)', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { jobStatusTool } = await fresh(home)
+
+  const job = createJob({ agent: 'agy', model: 'x', task: 't', cwd: '/tmp', title: 't', mode: 'read', timeoutS: 60, env })
+  updateResult(job.jobId, { status: 'running' }, env)
+  const finished = updateResult(job.jobId, { status: 'succeeded' }, env)
+  assert.ok(finished.finishedAt, 'the first terminal transition records finishedAt')
+  const before = jobStatusTool({ jobId: job.jobId }).timing.elapsedS
+
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  const patched = updateResult(job.jobId, { verification: { ok: true, checks: [] } }, env)
+  assert.equal(patched.finishedAt, finished.finishedAt, 'a post-terminal patch must not move finishedAt')
+  assert.equal(jobStatusTool({ jobId: job.jobId }).timing.elapsedS, before)
+})
+
+test('a non-terminal patch does not set finishedAt', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const job = createJob({ agent: 'agy', model: 'x', task: 't', cwd: '/tmp', title: 't', mode: 'read', env })
+  const running = updateResult(job.jobId, { status: 'running' }, env)
+  assert.equal(running.finishedAt, undefined)
+})
+
+test('a legacy terminal record without finishedAt freezes on updatedAt', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { jobStatusTool } = await fresh(home)
+
+  const job = createJob({ agent: 'agy', model: 'x', task: 't', cwd: '/tmp', title: 't', mode: 'read', timeoutS: 10, env })
+  updateResult(job.jobId, { status: 'succeeded' }, env)
+  const file = resultPath(job.jobId, env)
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'))
+  delete record.finishedAt
+  record.createdAt = '2026-01-01T00:00:00.000Z'
+  record.updatedAt = '2026-01-01T00:00:03.000Z'
+  fs.writeFileSync(file, JSON.stringify(record, null, 2), 'utf8')
+
+  assert.deepEqual(jobStatusTool({ jobId: job.jobId }).timing, { elapsedS: 3, timeoutS: 10 })
 })
