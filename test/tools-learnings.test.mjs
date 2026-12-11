@@ -21,6 +21,7 @@ test('learningProposeTool stores the learning as pending and returns a note poin
   const result = await learningProposeTool({ agent: 'agy', model: 'x', taskType: 'recon', text: 'hangs on long prompts' }, { env })
 
   assert.equal(result.learning.status, 'pending')
+  assert.equal(result.learning.kind, 'gotcha')
   assert.equal(result.learning.agent, 'agy')
   assert.equal(result.learning.text, 'hangs on long prompts')
   assert.equal(result.note, 'Stored as pending. A human must approve it in the dashboard (#/approvals?tab=learnings) before it is used.')
@@ -36,4 +37,17 @@ test('learningProposeTool propagates validation errors', async () => {
   const { learningProposeTool } = await fresh(home)
 
   assert.throws(() => learningProposeTool({ text: '' }, { env }))
+  assert.throws(() => learningProposeTool({ text: 'bad kind', kind: 'bogus' }, { env }))
+})
+
+test('learningProposeTool persists explicit harness_issue kind', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { learningProposeTool } = await fresh(home)
+
+  const result = await learningProposeTool({ agent: 'agy', kind: 'harness_issue', text: 'desynced profile' }, { env })
+  assert.equal(result.learning.kind, 'harness_issue')
+
+  const file = JSON.parse(fs.readFileSync(path.join(home, 'learnings.json'), 'utf8'))
+  assert.equal(file.learnings[0].kind, 'harness_issue')
 })

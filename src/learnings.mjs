@@ -43,6 +43,10 @@ function loadFile(env) {
   return readJsonSafe(learningsFile, { version: 1, learnings: [] })
 }
 
+function normalizeLearning(learning) {
+  return learning.kind ? learning : { ...learning, kind: 'gotcha' }
+}
+
 /** Store a new learning as pending. `input` follows schemas.mjs LearningInput; `source` is 'mcp' or 'dashboard'. */
 export function proposeLearning(input, env = process.env, { source = 'mcp' } = {}) {
   const parsed = LearningInput.parse(input)
@@ -52,6 +56,7 @@ export function proposeLearning(input, env = process.env, { source = 'mcp' } = {
   const agent = parsed.agent ?? null
   const model = parsed.model ?? null
   const taskType = parsed.taskType ?? null
+  const kind = parsed.kind
 
   const { learningsFile } = paths(env)
   let result
@@ -59,10 +64,16 @@ export function proposeLearning(input, env = process.env, { source = 'mcp' } = {
     learningsFile,
     (current) => {
       const existing = current.learnings.find(
-        (l) => l.status !== 'rejected' && l.agent === agent && l.model === model && l.taskType === taskType && l.text === text
+        (l) =>
+          l.status !== 'rejected' &&
+          (l.kind ?? 'gotcha') === kind &&
+          l.agent === agent &&
+          l.model === model &&
+          l.taskType === taskType &&
+          l.text === text
       )
       if (existing) {
-        result = { learning: existing, created: false }
+        result = { learning: normalizeLearning(existing), created: false }
         return current
       }
 
@@ -71,6 +82,7 @@ export function proposeLearning(input, env = process.env, { source = 'mcp' } = {
         agent,
         model,
         taskType,
+        kind,
         text,
         status: 'pending',
         source,
@@ -104,7 +116,7 @@ export function decideLearning(id, status, env = process.env) {
       if (!learning) throw new Error(`learning not found: ${id}`)
       learning.status = status
       learning.decidedAt = new Date().toISOString()
-      result = learning
+      result = normalizeLearning(learning)
       return current
     },
     { defaultValue: { version: 1, learnings: [] } }
@@ -137,7 +149,7 @@ export function deleteLearning(id, env = process.env) {
 export function listLearnings({ status } = {}, env = process.env) {
   const file = loadFile(env)
   const filtered = status ? file.learnings.filter((l) => l.status === status) : file.learnings.slice()
-  return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  return filtered.map(normalizeLearning).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
 function specificity(learning) {
@@ -149,6 +161,7 @@ export function selectLearnings({ agent, model, taskType = null, env = process.e
   const file = loadFile(env)
   const matches = file.learnings.filter((l) => {
     if (l.status !== 'approved') return false
+    if ((l.kind ?? 'gotcha') === 'harness_issue') return false
     if (l.agent !== null && l.agent !== agent) return false
     if (l.model !== null && l.model !== model) return false
     if (l.taskType !== null && l.taskType !== taskType) return false
@@ -161,7 +174,7 @@ export function selectLearnings({ agent, model, taskType = null, env = process.e
     return new Date(b.decidedAt).getTime() - new Date(a.decidedAt).getTime()
   })
 
-  return matches.slice(0, LEARNINGS_MAX)
+  return matches.slice(0, LEARNINGS_MAX).map(normalizeLearning)
 }
 
 /** Prepend the learnings block to `task`. Returns the task unchanged when `learnings` is empty. */

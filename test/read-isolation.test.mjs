@@ -319,7 +319,7 @@ test('job_status keeps its previous shape for a job without isolation data (writ
   const { job, done } = startJob({ agent: 'fake', model: 'x', task: 't', cwd: repo, mode: 'write', adapterFor: () => fakeAdapter(respond('1')) })
   await done
   const status = tools.jobStatusTool({ jobId: job.jobId })
-  assert.deepEqual(Object.keys(status).sort(), ['agent', 'createdAt', 'cwd', 'error', 'errorKind', 'jobId', 'mode', 'model', 'status', 'title', 'updatedAt', 'verification'])
+  assert.deepEqual(Object.keys(status).sort(), ['agent', 'createdAt', 'cwd', 'error', 'errorKind', 'jobId', 'mode', 'model', 'status', 'timing', 'title', 'updatedAt', 'verification'])
 })
 
 test('S2: creating a scratch copy sweeps leftover copies older than a day, keeping recent ones', async () => {

@@ -267,6 +267,8 @@ export const JobRecord = z
     // D2 (agy-hub-verification): hub-run verification result, present only
     // when the job/dispatch call was given a `verify` array.
     verification: Verification.nullable().optional(),
+    // Additive timing signal on job_status/job_wait views (S8).
+    timing: z.object({ elapsedS: z.number().nullable(), timeoutS: z.number().nullable() }).optional(),
     // job-project-branch: the git repo a local-cwd job runs in (any mode,
     // unlike diffBase which is write-only) — root/name/branch for the
     // dashboard's "Project" column. Null/absent for a non-git cwd or a
@@ -452,6 +454,8 @@ export const ChainStep = z.lazy(() =>
       mode: z.string().optional(),
       parallelWith: ChainStep.optional(),
       quota: QuotaInfo.nullable().optional(),
+      // Host-run candidate (agent 'claude'): the calling orchestrator runs it, never the hub (S7).
+      runsOn: z.literal('host').optional(),
     })
     .passthrough()
 )
@@ -630,6 +634,7 @@ export const ProposalsResponse = z
   .passthrough()
 
 export const LearningStatus = z.enum(['pending', 'approved', 'rejected'])
+export const LearningKind = z.enum(['gotcha', 'harness_issue'])
 
 /** One contrastive probe of a pending learning (src/learning-probes.mjs); comparison is null until both jobs end. */
 export const LearningProbe = z
@@ -654,6 +659,7 @@ export const Learning = z
     agent: z.string().nullable(),
     model: z.string().nullable(),
     taskType: TaskType.nullable(),
+    kind: LearningKind.default('gotcha'),
     text: z.string().min(1).max(LEARNING_TEXT_MAX),
     status: LearningStatus,
     source: z.enum(['mcp', 'dashboard']),
@@ -672,6 +678,7 @@ export const LearningInput = z.object({
   agent: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   taskType: TaskType.optional(),
+  kind: LearningKind.default('gotcha'),
   text: z.string().trim().min(1).max(LEARNING_TEXT_MAX),
   sourceJobId: z.string().min(1).optional(),
 })

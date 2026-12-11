@@ -88,6 +88,13 @@ function startHeartbeat({ jobId, cwd, token, ttlMs, env }) {
 // Emit the compatibility-sandbox warning once per process, not per job.
 let _warnedCompatibility = false
 
+/**
+ * Prepended to every scoped writer's adapter prompt so it never rewinds the
+ * scratch copy (which already holds the user's uncommitted changes).
+ */
+export const SCRATCH_WRITER_GUARD =
+  "Hub instructions for scoped writers (do not deviate): you are editing a scratch copy that already contains the user's uncommitted changes. Do not run `git reset`, `git checkout -- <path>`, `git restore` or `git stash`: a rewind here becomes a diff that reverts the user's work when the hub applies your changes. Edit files directly; leave git to the user."
+
 function summarize(text, max = 300) {
   if (!text) return ''
   const flat = String(text).replace(/\s+/g, ' ').trim()
@@ -572,7 +579,13 @@ export function startJob({
     }
   }
 
-  const adapterArgs = { model, prompt: effectiveTask, cwd: spawnCwd, mode, title, variant: effectiveVariant, timeoutS: effectiveTimeoutS, sessionId, env, ...(needsBrowser ? { browserTools: true } : {}) }
+  const prompt =
+    scratchWriter &&
+    !String(effectiveTask ?? '').startsWith(SCRATCH_WRITER_GUARD) &&
+    !String(task ?? '').startsWith(SCRATCH_WRITER_GUARD)
+      ? `${SCRATCH_WRITER_GUARD}\n\n${effectiveTask ?? ''}`
+      : effectiveTask
+  const adapterArgs = { model, prompt, cwd: spawnCwd, mode, title, variant: effectiveVariant, timeoutS: effectiveTimeoutS, sessionId, env, ...(needsBrowser ? { browserTools: true } : {}) }
   const argv = dropScratchOnThrow(() => adapter.buildArgv(adapterArgs))
   // Only opencode (v2) provides stdinFor: its prompt travels on stdin
   // instead of argv (E3/E4). Every other adapter is unaffected -- the

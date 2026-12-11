@@ -6,8 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `multi-agent-orchestrator` skill v3.0: host-neutral `SKILL.md` (499 → ~135
+  lines) with `dispatch` as the default path; situational material moved to
+  one-level references (`execution-patterns`, `error-recovery`, `cloud-jules`,
+  `dashboard-and-ops`, `hosts/claude-code`); new `agents/codex.md` and an
+  `agys` multi-account section in `agents/agy.md`; stale contradictions fixed
+  (agy model aliases, opencode pools and quota, opencode cancel ladder).
+- The `agy-delegate` skill is merged into `multi-agent-orchestrator`; its
+  no-MCP wrapper now lives at `skills/multi-agent-orchestrator/scripts/agy-run.sh`.
+  Remove an old `agy-delegate` symlink from your skills directory.
+
 ### Added
 
+- Scoped writers (`mode:'write'` + `writeScope`) get a hub-prepended guard
+  against `git reset`/`checkout --`/`restore`/`stash` in the scratch copy.
+- `route()` marks host-run candidates (`agent:'claude'`) with `runsOn:'host'`.
+- `job_status`/`job_wait` job views carry `timing: {elapsedS, timeoutS}`.
+- `learning_propose` accepts `kind: 'gotcha' | 'harness_issue'`;
+  `harness_issue` learnings are never injected into prompts.
 - Vanished-pin substitution: when an agy, opencode or gentle-shell pinned model
   is no longer listed by its CLI's live catalog, `route()` swaps it for the
   newest same-family, same-effort successor in the same chain slot, marks it

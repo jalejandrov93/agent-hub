@@ -43,6 +43,7 @@ import {
   VerifyCheckInput,
   MetricsResponse,
   Learning,
+  LearningKind,
   JulesCheckResponse,
   JulesInteractResponse,
   JulesWaitResponse,
@@ -1191,18 +1192,20 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       title: 'Propose a learning',
       description:
         'Record a gotcha about an agent/model/task type (e.g. "X hangs on long prompts"). Stored as pending until a human ' +
-        'approves it in the dashboard; approved learnings are prepended to future prompts for a matching agent/model/taskType.',
+        'approves it in the dashboard; approved learnings are prepended to future prompts for a matching agent/model/taskType. ' +
+        "Set kind to 'harness_issue' (default 'gotcha') for environment friction for the human; harness issues are never prepended to agent prompts.",
       inputSchema: {
         text: z.string().trim().min(1).max(LEARNING_TEXT_MAX).describe('The gotcha, short and specific.'),
         agent: z.string().min(1).optional().describe("The CLI or Claude subagent tier this learning is about, e.g. 'agy', 'opencode', 'copilot', 'claude'."),
         model: z.string().min(1).optional(),
         taskType: taskTypeArg,
+        kind: LearningKind.optional().describe("'gotcha' (default, injected into future prompts once approved) or 'harness_issue' (environment friction for the human, never injected)."),
         sourceJobId: jobIdArg.optional(),
       },
       outputSchema: LearningProposeResponse,
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
-    guard(({ text, agent, model, taskType, sourceJobId }) => learningProposeTool({ text, agent, model, taskType, sourceJobId }))
+    guard(({ text, agent, model, taskType, kind, sourceJobId }) => learningProposeTool({ text, agent, model, taskType, kind, sourceJobId }))
   )
 
   register(
