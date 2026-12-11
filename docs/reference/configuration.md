@@ -27,7 +27,7 @@
 | `AGENT_HUB_CODEX_IGNORE_USER_CONFIG` | `1` passes `--ignore-user-config` to Codex CLI invocations to ignore user-level configuration files. |
 | `AGENT_HUB_SCHEDULER` | `0` disables recurring Jules schedule evaluation in the dashboard service. |
 | `AGENT_HUB_DB_INIT_RETRIES` | Number of retry attempts when initializing the SQLite database under file-lock contention (default 10). |
-| `AGENT_HUB_POST_EDIT_CHECK` | Read by `skills/agy-delegate/scripts/agy-run.sh`: printed as the reminder command to run after a `--write` run, so it names your project's actual type-check/lint/test command instead of a placeholder. |
+| `AGENT_HUB_POST_EDIT_CHECK` | Read by `skills/multi-agent-orchestrator/scripts/agy-run.sh`: printed as the reminder command to run after a `--write` run, so it names your project's actual type-check/lint/test command instead of a placeholder. |
 | `AGENT_HUB_LIVE` | `1` enables `npm run test:live` (one real ping per adapter, uses real quota). |
 | `JULES_API_KEY` | API key for Google Jules cloud agent delegation (used when no accounts are configured in `accounts.json`). |
 

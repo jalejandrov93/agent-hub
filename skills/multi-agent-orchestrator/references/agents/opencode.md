@@ -2,8 +2,7 @@
 
 opencode v2 (`@opencode/cli`, tested against 2.0.10) replaced the v1 CLI contract this adapter
 was originally written against — v1 and v2 do not coexist, so this is a hard cut, not dual
-support. See `odd/tasks/opencode-v2-migration.md` for the full evidence table (`E1`-`E19`) behind
-every claim below.
+support. Evidence behind these claims lives in the repo history.
 
 ## The shared background server
 
@@ -27,14 +26,14 @@ The prompt is **not** an argv element — it is written to the child's stdin and
 (`stdinFor()`). An argv element containing spaces arrives at opencode wrapped in literal double
 quotes and corrupts the prompt; the same text on stdin arrives verbatim. There is also no `--dir`
 flag any more (removed in v2) — cwd comes from the spawned process's own `cwd`/`PWD` env var
-instead, which `jobrunner.mjs` sets explicitly to the target worktree before every spawn.
+instead, which the hub's job runner sets explicitly to the target worktree before every spawn.
 
 - `mode:'read'` → `--agent plan`; `mode:'write'` → `--agent build` **and** `--auto` (auto-accept
   edits — required for a headless write job, otherwise it blocks on a prompt that never comes).
 - Reasoning-effort variant (`minimal|low|medium|high|max`) is no longer a `--variant` flag (removed
   in v2) — it now rides the model id itself, as `<provider>/<model>#<variant>`. Explicit `variant`
   on `delegate`/`job_reply` wins; otherwise the model's `MODEL_REGISTRY` default applies (Muse Spark
-  1.3 defaults to `high` — see Models below); otherwise the id is passed with no `#variant` suffix.
+  1.3 defaults to `high` — see `MODEL_REGISTRY` in the agent-hub repo's `src/config.mjs`); otherwise the id is passed with no `#variant` suffix.
 - `-s <sessionId>` resumes a prior session — this is what `job_reply` uses.
 - Result parsing: JSONL event stream. A run can contain **several assistant messages**; the adapter
   groups `text` events by `part.messageID` and keeps only the last group, so concatenating every
@@ -64,11 +63,11 @@ call below) actually stops server-side work; SIGTERM/SIGKILL only ever get rid o
 while an orphaned session keeps running on the server, spending tokens and editing the worktree
 with nothing listening.
 
-Consequently the hub's kill ladder (`src/process.mjs`) sends **SIGINT first**, then SIGTERM, then
+Consequently the hub's kill ladder sends **SIGINT first**, then SIGTERM, then
 SIGKILL — leading with SIGINT is what gives the server a chance to actually stop the run before
 escalating. But SIGINT is still only best-effort: opencode's own SIGINT handler fires
 `session.interrupt` and swallows a rejection, and a ladder that reaches SIGKILL never reaches the
-server at all. So on a **timeout** specifically, `jobrunner.mjs` also fires an explicit,
+server at all. So on a **timeout** specifically, the hub's job runner also fires an explicit,
 independent cleanup call once the job has already been finalized as failed:
 
 ```
@@ -99,8 +98,8 @@ The choice is stored in `$AGENT_HUB_HOME/model-policy.json` and survives reinsta
 - `route()` expands a pool to the allowed models the live catalog lists, in the order set in
   the dashboard (at most 2 per pool). A pool with nothing allowed is reported in `skipped` as
   `pool_empty` and the chain falls through to the next agent.
-- Pools per task type: `recon`, `research`, `triage` → `@free`; `call-chain-trace` → `@free` then `@go`
-  then `@free`; `mechanical-edit` (write) → `@go`.
+- Pools per task type: `recon`, `research`, `triage` → `@free`; `call-chain-trace` → `@free` then `@go`;
+  `mechanical-edit` (write) → `@go`.
 - Any job on an opencode model the policy does not allow is rejected before launch with an
   error whose `code` is `model_blocked` (delegate, plans, assignments, replies). A
   `model#variant` id is judged by its base model. Allowing a Go or paid model in the
@@ -110,7 +109,7 @@ The choice is stored in `$AGENT_HUB_HOME/model-policy.json` and survives reinsta
 
 Free-tier models may train on prompts (Meta does for at least one): the `dataPolicy` badge in
 `agents_status`/dashboard still shows it. `opencode-go/*` is capped ($12/5h · $30/week ·
-$60/month) and its usage is read through CodexBar provider `opencodego` when available.
+$60/month); see Health / quota signal below.
 
 ## Health / quota signal
 
@@ -123,10 +122,11 @@ $60/month) and its usage is read through CodexBar provider `opencodego` when ava
 - `opencode providers list`, `opencode stats --days 1 --models` — useful for a human check, not
   wired into the automated preflight ladder (unverified against 2.0.10; not covered by this
   migration's evidence table).
-- No authoritative non-interactive quota API for the free tier or `deepseek/*`; `opencode-go/*`
-  has hard dollar caps but no queryable usage — the circuit breaker is the only automated signal:
-  ≥2 `quota`/`canceled` failures in 30 min for the same pair, or a **single** `billing` failure
-  (402/insufficient balance opens it immediately, since a billing failure never clears on retry).
+- `opencode-go/*` is capped ($12/5h · $30/week · $60/month) and its usage is read through CodexBar
+  provider `opencodego` when available. The free tier and `deepseek/*` have no quota API; across
+  all tiers, the circuit breaker is the automated failure signal: ≥2 `quota`/`canceled` failures in
+  30 min for the same pair, or a **single** `billing` failure (402/insufficient balance opens it
+  immediately, since a billing failure never clears on retry).
 
 ## Gotchas (measured)
 

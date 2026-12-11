@@ -1,0 +1,37 @@
+# ODD Feature: skills v3 refactor (host-neutral, progressive disclosure) + harness P1
+
+Objective: shrink and de-drift the shipped skills, merge `agy-delegate` into `multi-agent-orchestrator`, and move four prose rules into hub code.
+Branch: `feat/skills-v3-refactor` · Delivery: ask-on-risk · Test runner: `npm test` (node --test).
+
+## Specs
+
+- S1 (P0) Fix the verified contradictions: `agy.md:50` "route to `3.8`"; `opencode.md:113` vs `:126` quota (truth: `opencode-go/*` usage is read via CodexBar provider `opencodego`); `opencode.md:102` chain (truth from `src/router.mjs`: `call-chain-trace` → `@free` then `@go`); `SKILL.md:97` opencode SIGTERM claim (truth: SIGINT → SIGTERM → SIGKILL ladder).
+- S2 (P0) `skills/multi-agent-orchestrator/SKILL.md` ≤ ~170 lines, host-neutral (no `~/.claude/` paths, no `../../` paths, no hard dependency on Claude Code's Agent tool), `dispatch` as the default path, situational material moved to one-level `references/` files.
+- S3 (P0) No private war stories / private paths (`notes/*`, `apps/web/*`, `resolveCmsImageUrl`, `issue-creation`, `odd/tasks/*`).
+- S4 (P0) User decision L2: "si dale, se fusiona" — `agy-delegate` is merged into `multi-agent-orchestrator` (agy reference + `scripts/agy-run.sh`) and the `skills/agy-delegate` skill is removed.
+- S5 (P0) Cover `agys` multi-account profiles and `codex` in the skill references; drop dated static model tables in favor of `route({includeCatalog:true})`.
+- S6 (P1) The hub prepends to every scoped-writer (`mode:'write'` + `writeScope`) task a guard telling the agent not to run `git reset`, `git checkout -- <path>` or `git stash`.
+- S7 (P1) `route` marks host-run candidates (`agent:'claude'`) with an additive field so a non-Claude orchestrator knows to run them itself (no change to existing `agent` values).
+- S8 (P1) `job_status` / `job_wait` responses carry `timing: {elapsedS, timeoutS}`.
+- S9 (P1) `learning_propose` accepts an optional `kind: 'gotcha' | 'harness_issue'` (default `gotcha`).
+- Out of scope (P2/P3, not authorized yet): reducing/merging the 34 MCP tools; the before/after eval set.
+
+## Tasks
+
+| ID | S# | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S1-S3 | delegated: agy gemini-4-hydrogen-high scoped writer (SKILL.md + references/*.md + hosts/) | pending | |
+| T2 | S1,S4,S5 | delegated: agy gemini-4-hydrogen-high scoped writer (references/agents/*) | pending | |
+| T3 | S6,S9 | delegated: agy gemini-4-hydrogen-high scoped writer (jobrunner, learnings, schemas, index) | pending | |
+| T4 | S7,S8 | delegated: agy gemini-4-hydrogen-high scoped writer (router, tools/jobs) | pending | |
+| T5 | S4 | inline: delete `skills/agy-delegate`, update docs/CHANGELOG | pending | |
+| T6 | all | delegated: Claude Sonnet independent verifier over the whole diff | pending | |
+
+Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as writers, parallelized, with Sonnet validating; T1-T4 have disjoint write scopes.
+
+## Log
+
+- L1 (2026-12-11, user): "Analiza para implementar lñas siguientes mejoras en el agent hub [pasted audit] siguiendo las mejores practicas y optimizacion para modelos frontera actuales."
+- L2 (2026-12-11, user): "si dale, se fusiona"
+- L3 (2026-12-11, user): "inicia implemetnacion usa agentes para implementar del agent hub gemini 4 y sonnet valida, paraleliza lo que mas puedas para que se complete lo mas rapido posible los ajustes"
+- L4 Verification of the audit: counts confirmed (499 lines, 23 never / 20 do-not / 43 Claude refs, 0 `agys`). Corrections: the hub exposes 34 tools (not 28); clientInfo harness detection already exists (`src/harness/registry.mjs`); `route` already annotates quota; the agy no-tests guard already exists (`src/adapters/agy.mjs:22`). `agy-run.sh` moved to `skills/multi-agent-orchestrator/scripts/` (git mv) before writers launch.

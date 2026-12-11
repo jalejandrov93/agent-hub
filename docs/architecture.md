@@ -94,7 +94,7 @@ bench/               benchmark runner (run.mjs) & corpus scenarios (corpus.mjs)
 dashboard/           React 19 + TS + Vite + Tailwind v4 + Base UI workspace, builds dist/
 scripts/             build-dashboard.mjs — prepare hook; install-local.mjs
 bin/agent-hub        dispatch: mcp | hook | dashboard | preflight | selftest | watch
-skills/              multi-agent-orchestrator and agy-delegate skills (see Install)
+skills/              multi-agent-orchestrator skill (see Install)
 test/                node --test; fixtures/ has real+synthetic CLI output;
                      test/chaos/ (chaos & crash tests); live/ (gated by AGENT_HUB_LIVE=1)
 systemd/agent-hub-dashboard.service   NOT installed — copy it yourself if wanted
