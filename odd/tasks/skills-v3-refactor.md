@@ -26,10 +26,10 @@ Branch: `feat/skills-v3-refactor` · Delivery: ask-on-risk · Test runner: `npm 
 | T3 | S6,S9 | delegated: agy gemini-4-hydrogen-high scoped writer | done (83/83 focused); fix kind optional on input | 4ef31ea, cb59f59 |
 | T4 | S7,S8 | delegated: agy gemini-4-hydrogen-high scoped writer | done (170/170 focused) | 4ef31ea |
 | T5 | S4 | inline | done | ab26e30, 4ef31ea |
-| T7 | S10 | delegated: opencode `opencode-go/deepseek-v4.1-flash` scoped writer | running | |
-| T8 | S11 | delegated: agy gemini-4-hydrogen-high (agys auto) scoped writer | running | |
-| T9 | S10,S11 docs | delegated: opencode `opencode/deepseek-v4.1-flash-free` scoped writer | running | |
-| T10 | S10,S11 | delegated: Claude Sonnet verifier, then reinstall | pending | |
+| T7 | S10 | delegated: opencode `opencode-go/deepseek-v4.1-flash` scoped writer | done (216/216 focused) | b01406f |
+| T8 | S11 | delegated: agy gemini-4-hydrogen-high (agys auto) scoped writer | done (5/5); advisories fixed inline | 87b0163, see L9 |
+| T9 | S10,S11 docs | delegated: opencode `opencode/deepseek-v4.1-flash-free` scoped writer | done (verify 1/1; README wording fixed inline) | 87b0163 |
+| T10 | S10,S11 | delegated: Claude Sonnet verifier, then reinstall | done: S8-fix/S10/S11 PASS (128/128), full tools/list byte-identical to baseline for full/unset | see L9 |
 | T6 | all | delegated: Claude Sonnet verifiers | done: skills S1-S5 PASS, code S6-S9 PASS (148/148); medium finding fixed | 6a2224e |
 
 Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as writers, parallelized, with Sonnet validating; T1-T4 have disjoint write scopes.
@@ -44,3 +44,4 @@ Route evidence: user instruction L3 explicitly asks for hub agents (Gemini 4) as
 - L6 Installed runtime copy from feat/skills-v3-refactor (cb59f59, `install:local --allow-branch --restart`); removed stale `~/.claude/skills/agy-delegate` symlink; smoke test: route runsOn host OK, guard exported, selftest passed. Next: user reconnects MCP and tests; P2 (toolset profile) and P3 (eval set) not authorized yet.
 - L7 (2026-12-11, user): "listo reconecte valida". Live MCP check after reconnect: route recon fallback claude haiku carries runsOn host; dispatch recon on agy hydrogen-low succeeded (9 reference files listed correctly); job_status timing {elapsedS 8.9, timeoutS 300}. Sonnet code verifier: S6-S9 PASS, no blockers; medium: terminal elapsedS froze on updatedAt, which post-terminal patches move -> jobstore.updateResult now records finishedAt once (RED observed, 8/8 timing tests, full suite 1952/1954 with the 2 pre-existing failures). Reinstalled 6a2224e.
 - L8 (2026-12-11, user): "listo voy a estar ausente entonces implementa todo el plan hassta el final, delegando y usando agentes opencode go  deepseek v4.1 flash, modelos free y agys, valida sonnet, y al finalizar reinstalas el mcp con los ajustes."
+- L9 P2/P3 done. Writers: deepseek-v4.1-flash (Go) P2 ~2.5 min, agy hydrogen-high P3 ~2.5 min, deepseek-v4.1-flash-free docs 37 s (its out-of-scope .atl edits were discarded by writeScope). Full suite 1962/1964 (same 2 pre-existing failures), dashboard build OK. Sonnet verifier: no blockers; advisories applied (eval:report nonTerminal count, null cost when unknown, README note on legacy finishedAt). Deferred advisory: no sqlite-mode test for finishedAt/eval-report (persistence verified by reading mirrorJobToDb). Reinstalled at the final commit.
