@@ -56,7 +56,7 @@ export function proposeLearning(input, env = process.env, { source = 'mcp' } = {
   const agent = parsed.agent ?? null
   const model = parsed.model ?? null
   const taskType = parsed.taskType ?? null
-  const kind = parsed.kind
+  const kind = parsed.kind ?? 'gotcha'
 
   const { learningsFile } = paths(env)
   let result

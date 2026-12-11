@@ -678,7 +678,8 @@ export const LearningInput = z.object({
   agent: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   taskType: TaskType.optional(),
-  kind: LearningKind.default('gotcha'),
+  // Optional on input (dashboard/TS callers may omit it); proposeLearning defaults it to 'gotcha'.
+  kind: LearningKind.optional(),
   text: z.string().trim().min(1).max(LEARNING_TEXT_MAX),
   sourceJobId: z.string().min(1).optional(),
 })
