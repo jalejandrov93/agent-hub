@@ -9,7 +9,7 @@ export const cmd = 'copilot'
 
 /**
  * Argv only. Read mode denies write/shell tools (deny wins over allow);
- * write mode allows everything. --add-dir goes last, matching agy-delegate's
+ * write mode allows everything. --add-dir goes last, matching agy-run.sh's
  * pattern of granting access to the cwd explicitly. copilot has no session
  * resume and no reasoning-effort flag, so title/variant/timeoutS/sessionId
  * are accepted (for the shared adapter contract) but unused.

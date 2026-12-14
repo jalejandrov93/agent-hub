@@ -303,6 +303,14 @@ subagents, the timeline, routing proposals, learnings and configuration.
 | `AGENT_HUB_MCP_TASKS` / `AGENT_HUB_REROUTE` | `off` disables the MCP tasks extension / the reroute-after-quota of `dispatch` (both on by default). |
 | `AGENT_HUB_LIVE` | `1` enables the opt-in live test and benchmark paths. |
 | `AGENT_HUB_DISABLE_STARTUP_DISCOVERY` | `1` skips the background discovery pass at startup. |
+| `AGENT_HUB_TOOLSET` | MCP tool surface: `full` (default, all tools) or `core` (12-tool subset). |
+
+`core` suits hosts without tool search and smaller orchestrator models; set it in the MCP
+client's server `env` block (`mcpServers['agent-hub'].env.AGENT_HUB_TOOLSET = "core"` in
+Claude Code, `mcp['agent-hub'].environment` in OpenCode). With `core`, the messaging,
+`task_*`, `jules_*` (except `jules_delegate`), `learning_probe*`, plan/execute and metrics tools are hidden; use `full` when you need
+them. To compare orchestrators, see
+[`bench/orchestrator-eval/README.md`](bench/orchestrator-eval/README.md).
 
 → **[Configuration reference](docs/reference/configuration.md)** ·
 **[Quota (Quota-Arc / CodexBar)](docs/quota.md)**

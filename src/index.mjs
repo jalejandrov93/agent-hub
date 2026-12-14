@@ -21,6 +21,7 @@ import { planTaskTool, executePlanTool } from './tools/planner.mjs'
 import { learningProposeTool, learningProbeTool, learningProbeResultTool } from './tools/learnings.mjs'
 import { agentSendMessageTool, agentInboxTool, agentAckTool, agentPeersTool } from './tools/messaging.mjs'
 import { scheduleStartupDiscovery, scheduleQuotaWarmup } from './startup.mjs'
+import { isToolEnabled, resolveToolset } from './toolsets.mjs'
 import { dispatch } from './dispatch.mjs'
 import { cancelJob } from './jobrunner.mjs'
 import { installTaskSupport, tasksEnabled, TASKS_CAPABILITIES } from './notify/mcp-tasks.mjs'
@@ -43,6 +44,7 @@ import {
   VerifyCheckInput,
   MetricsResponse,
   Learning,
+  LearningKind,
   JulesCheckResponse,
   JulesInteractResponse,
   JulesWaitResponse,
@@ -255,6 +257,9 @@ export function captureClientHintFromServer(server = mcpServerRef) {
 export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } = {}) {
   const withTasks = tasksEnabled(env)
   const channelOnly = channelEnabled(env)
+  // Resolved once per server build: AGENT_HUB_TOOLSET=core registers only the
+  // names in TOOLSETS.core; unset or "full" registers everything (allow: null).
+  const toolset = resolveToolset(env)
   const dispatchFn = deps.dispatch ?? dispatch
   const delegateFn = deps.delegateTool ?? delegateTool
   const server = new McpServer(
@@ -281,6 +286,9 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
   // consumer) can list {name, title, description} with zero drift and zero
   // MCP connection. Pure data — importing this module must never connect.
   const register = (name, def, handler) => {
+    // A tool outside the active toolset is not exposed at all: skip both the
+    // registry mirror (GET /api/tools) and the MCP registration.
+    if (!isToolEnabled(toolset, name)) return
     TOOLS.push({ name, ...def })
     // zod 4 / Standard Schema: a raw shape ({field: z.string()}) is wrapped in z.object().
     const inputSchema = def.inputSchema && typeof def.inputSchema.safeParse !== 'function' ? z.object(def.inputSchema) : def.inputSchema
@@ -1191,18 +1199,20 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       title: 'Propose a learning',
       description:
         'Record a gotcha about an agent/model/task type (e.g. "X hangs on long prompts"). Stored as pending until a human ' +
-        'approves it in the dashboard; approved learnings are prepended to future prompts for a matching agent/model/taskType.',
+        'approves it in the dashboard; approved learnings are prepended to future prompts for a matching agent/model/taskType. ' +
+        "Set kind to 'harness_issue' (default 'gotcha') for environment friction for the human; harness issues are never prepended to agent prompts.",
       inputSchema: {
         text: z.string().trim().min(1).max(LEARNING_TEXT_MAX).describe('The gotcha, short and specific.'),
         agent: z.string().min(1).optional().describe("The CLI or Claude subagent tier this learning is about, e.g. 'agy', 'opencode', 'copilot', 'claude'."),
         model: z.string().min(1).optional(),
         taskType: taskTypeArg,
+        kind: LearningKind.optional().describe("'gotcha' (default, injected into future prompts once approved) or 'harness_issue' (environment friction for the human, never injected)."),
         sourceJobId: jobIdArg.optional(),
       },
       outputSchema: LearningProposeResponse,
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
-    guard(({ text, agent, model, taskType, sourceJobId }) => learningProposeTool({ text, agent, model, taskType, sourceJobId }))
+    guard(({ text, agent, model, taskType, kind, sourceJobId }) => learningProposeTool({ text, agent, model, taskType, kind, sourceJobId }))
   )
 
   register(
