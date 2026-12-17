@@ -600,6 +600,23 @@ test('parseAgysList parses fixture and handles spacing, (default), and (-)', () 
   assert.deepEqual(parseAgysList('Active Profiles:\n'), [])
 })
 
+test('parseAgysList maps the current header columns by name', () => {
+  const parsed = parseAgysList(`Profiles:
+PROFILE   STATUS  TIER  PRIO  EMAIL                 CONFIG
+work      active  Free  0     work@example.com      CLI
+personal  active  Free  0     personal@example.com  CLI`)
+
+  assert.equal(parsed.length, 2)
+  assert.deepEqual(
+    parsed.map(({ name, email, priority }) => ({ name, email, priority })),
+    [
+      { name: 'work', email: 'work@example.com', priority: 0 },
+      { name: 'personal', email: 'personal@example.com', priority: 0 },
+    ]
+  )
+  assert.equal(parsed.some((profile) => profile.name === 'Profiles:'), false)
+})
+
 test('parseAgysQuota tolerantly parses valid json and junk input', () => {
   const parsed = parseAgysQuota(JSON.stringify(FIXTURE_AGYS_QUOTA))
   assert.ok(parsed.work)
