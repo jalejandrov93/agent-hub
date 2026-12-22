@@ -305,6 +305,8 @@ subagents, the timeline, routing proposals, learnings and configuration.
 | `AGENT_HUB_DISABLE_STARTUP_DISCOVERY` | `1` skips the background discovery pass at startup. |
 | `AGENT_HUB_TOOLSET` | MCP tool surface: `full` (default, all tools) or `core` (12-tool subset). |
 
+Each job's `result.json` also records its dispatcher: `repo.root` (git root of the MCP server cwd, else the cwd) and, when the harness exposes it, `harnessSessionId` (from the MCP `extra` or `CLAUDE_CODE_SESSION_ID`). The same session id is written to the `harness_origins` table.
+
 `core` suits hosts without tool search and smaller orchestrator models; set it in the MCP
 client's server `env` block (`mcpServers['agent-hub'].env.AGENT_HUB_TOOLSET = "core"` in
 Claude Code, `mcp['agent-hub'].environment` in OpenCode). With `core`, the messaging,
