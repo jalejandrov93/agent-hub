@@ -11,6 +11,7 @@ export {
   upsertWorkflow,
   getWorkflow,
   upsertWorkflowNode,
+  insertWorkflowNode,
   getWorkflowNode,
   listWorkflowNodes,
   claimWorkflowNode,

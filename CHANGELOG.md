@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   point at the copy.
 - A write that succeeds without applying anything now carries a warning, and
   `job_status`/`job_wait`/`job_result` return `noChanges`.
+- Two processes that started the same workflow at the same moment could both run
+  its first step.
 - `GET /api/work-graph` ran thousands of synchronous git calls and froze the
   dashboard server; it now runs in a worker thread and is no longer polled.
 - `GET /api/state` returned every job ever run (10.9 MB with 3,500 jobs). It now

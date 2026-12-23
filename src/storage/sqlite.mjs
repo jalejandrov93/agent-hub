@@ -802,6 +802,12 @@ ON CONFLICT(workflow_id, step_id) DO UPDATE SET
   result_json = @result_json
 `
 
+const INSERT_WORKFLOW_NODE_SQL = `
+INSERT INTO workflow_nodes (workflow_id, step_id, status, attempt, updated_at, claimed_by, result_json)
+VALUES (@workflow_id, @step_id, @status, @attempt, @updated_at, @claimed_by, @result_json)
+ON CONFLICT(workflow_id, step_id) DO NOTHING
+`
+
 const GET_WORKFLOW_NODE_SQL = `SELECT * FROM workflow_nodes WHERE workflow_id = ? AND step_id = ?`
 
 const LIST_WORKFLOW_NODES_SQL = `SELECT * FROM workflow_nodes WHERE workflow_id = ?`
@@ -1020,9 +1026,9 @@ function sqliteGetWorkflow(db, id) {
   }
 }
 
-function sqliteUpsertWorkflowNode(db, row) {
+function sqliteWriteWorkflowNode(db, sql, row) {
   const norm = normalizeWorkflowNodeRow(row)
-  db.prepare(UPSERT_WORKFLOW_NODE_SQL).run({
+  return db.prepare(sql).run({
     workflow_id: norm.workflow_id,
     step_id: norm.step_id,
     status: norm.status,
@@ -1431,11 +1437,26 @@ export function getWorkflow(ctx, id) {
  */
 export function upsertWorkflowNode(ctx, row) {
   if (ctx.backend === 'sqlite') {
-    sqliteUpsertWorkflowNode(ctx.db, row)
+    sqliteWriteWorkflowNode(ctx.db, UPSERT_WORKFLOW_NODE_SQL, row)
   } else {
     const home = normalizeHome(ctx?.stateHome)
     mutateJsonStore(home, () => jsonUpsertWorkflowNode(home, row))
   }
+}
+
+/**
+ * Create a workflow node unless it exists. Another scheduler starting the same
+ * workflow may have created and claimed it already.
+ * @returns {boolean} true if this call created it
+ */
+export function insertWorkflowNode(ctx, row) {
+  if (ctx.backend === 'sqlite') return sqliteWriteWorkflowNode(ctx.db, INSERT_WORKFLOW_NODE_SQL, row).changes > 0
+  const home = normalizeHome(ctx?.stateHome)
+  return mutateJsonStore(home, () => {
+    if (jsonGetWorkflowNode(home, row.workflow_id, row.step_id)) return false
+    jsonUpsertWorkflowNode(home, row)
+    return true
+  })
 }
 
 /**
