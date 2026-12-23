@@ -22,3 +22,14 @@ The read path is configurable via `AGENT_HUB_STORE`: `json` (default; reads
 If `better-sqlite3` is unavailable, storage falls back to `storage.json` under
 `AGENT_HUB_HOME` with a one-time warning.
 
+## Who asked for a job
+
+Besides `repo` (the project the job runs in), `result.json` records its
+dispatcher:
+
+| Field | Value |
+|---|---|
+| `dispatcherRoot` | Git root of the MCP server's cwd, or the cwd itself outside a repository. |
+| `harnessSessionId` | Session that asked for the job, from the MCP request or `CLAUDE_CODE_SESSION_ID`. Absent when unknown. |
+
+The session id is also written to the `harness_origins` table.

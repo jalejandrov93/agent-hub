@@ -73,3 +73,46 @@ test('C1.2 origin: todos los profiles declaran supportsWake=false (mapping-only,
     assert.equal(profile.supportsWake, false, `profile ${profile.id} debe declarar supportsWake=false`)
   }
 })
+
+test('dispatcher: env session id + dispatcher root land in harness_origins and result.json', async () => {
+  const { createJob, readResult } = await import('../src/jobstore.mjs')
+  const { harnessSessionIdFromEnv } = await import('../src/harness/origin.mjs')
+  const env = tmpEnv()
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-dispatcher-repo-'))
+  try {
+    assert.equal(harnessSessionIdFromEnv({}), null)
+    const job = createJob({ agent: 'a', model: 'm', task: 't', cwd: '/elsewhere', title: 'x', env })
+    const row = recordDispatchOrigin({ jobId: job.jobId, extra: {}, harness: null, env: { ...env, CLAUDE_CODE_SESSION_ID: 'cc-sess-1' }, cwd: repo })
+    assert.equal(row.harness_session_id, 'cc-sess-1')
+    assert.equal(row.harness, 'claude-code')
+    const res = readResult(job.jobId, env)
+    assert.equal(res.harnessSessionId, 'cc-sess-1')
+    assert.equal(res.dispatcherRoot, fs.realpathSync(repo))
+    assert.equal(res.cwd, '/elsewhere')
+  } finally { closeDb(env) }
+})
+
+test('dispatcher: no session id -> dispatcherRoot only, no harnessSessionId, no row', async () => {
+  const { createJob, readResult } = await import('../src/jobstore.mjs')
+  const env = tmpEnv()
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-dispatcher-repo-'))
+  try {
+    const job = createJob({ agent: 'a', model: 'm', task: 't', cwd: repo, title: 'x', env })
+    assert.equal(recordDispatchOrigin({ jobId: job.jobId, extra: {}, env, cwd: repo }), null)
+    const res = readResult(job.jobId, env)
+    assert.equal('harnessSessionId' in res, false)
+    assert.ok(res.dispatcherRoot)
+  } finally { closeDb(env) }
+})
+
+test('dispatcher: the project name and branch already recorded on the job are kept', async () => {
+  const { createJob, readResult, updateResult } = await import('../src/jobstore.mjs')
+  const env = tmpEnv()
+  try {
+    const job = createJob({ agent: 'a', model: 'm', task: 't', cwd: '/work/app', title: 'x', env })
+    const repo = { root: '/work/app', name: 'app', branch: 'feat/x' }
+    updateResult(job.jobId, { repo }, env)
+    recordDispatchOrigin({ jobId: job.jobId, extra: {}, env, cwd: os.tmpdir() })
+    assert.deepEqual(readResult(job.jobId, env).repo, repo)
+  } finally { closeDb(env) }
+})

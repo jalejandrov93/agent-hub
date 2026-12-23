@@ -141,6 +141,7 @@ Claude Code
 | OpenCode | Local | Coding and research, free-tier models |
 | GitHub Copilot CLI | Local | GitHub-aware tasks |
 | Codex CLI | Local | Bounded fallback tasks |
+| Gentle Shell (`pi`) | Local | Used only when you name it; bills an API key per token |
 | Google Jules | Cloud | Long-running remote tasks that end in a pull request |
 
 agy multi-account profiles (agys) each run with their own `HOME`; run
@@ -151,6 +152,7 @@ agy multi-account profiles (agys) each run with their own `HOME`; run
 Per-agent notes: **[agy](docs/providers/agy.md)** ·
 **[OpenCode](docs/providers/opencode.md)** ·
 **[Copilot](docs/providers/copilot.md)** ·
+**[Gentle Shell](docs/providers/gentle-shell.md)** ·
 **[Jules](docs/providers/jules.md)**
 
 ## Quick start
@@ -176,7 +178,7 @@ claude mcp add --scope user agent-hub -- \
 
 **Connect another MCP client** by pointing it at
 `/path/to/node /path/to/agent-hub/bin/agent-hub mcp` over stdio. The server is
-harness-agnostic: Claude Code, OpenCode and custom clients call the same 28
+harness-agnostic: Claude Code, OpenCode and custom clients call the same 34
 tools, and each caller gets the waiting behaviour its harness profile declares.
 
 **Install only the runtime**, keeping the checkout wherever you develop:
@@ -283,18 +285,24 @@ node bin/agent-hub dashboard
 # http://127.0.0.1:7777
 ```
 
-![Fleet health at a glance](docs/assets/dashboard-overview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-now-dark.png">
+  <img src="docs/assets/dashboard-now-light.png" alt="Now: three jobs running, quota left per provider and the last 24 hours">
+</picture>
 
-| Agents and data policy | Metrics |
+It has two places:
+
+- **Now** answers three questions at a glance: how much quota is left, what is
+  running, and whether anything needs you. The band at the top changes colour
+  when a job is stuck or failing.
+- **Setup** is where you change things: which model takes each task, accounts,
+  approvals and preferences.
+
+| Routing: who takes each task, and who is next | Accounts: quota left and which one goes next |
 |---|---|
-| ![Agents, models, status and data policy](docs/assets/dashboard-agents.png) | ![Success rate by agent and model](docs/assets/dashboard-metrics.png) |
+| ![Routing: each task linked to the model that takes it now](docs/assets/dashboard-routing.png) | ![Accounts: one tank per account, filled to the quota left](docs/assets/dashboard-accounts.png) |
 
-| Execution tree | Delegation map |
-|---|---|
-| ![Execution tree of multi-agent and workflow runs](docs/assets/dashboard-execution-tree.png) | ![Per-task delegation chains](docs/assets/dashboard-delegation.png) |
-
-It shows agent availability, running jobs, execution history, metrics,
-subagents, the timeline, routing proposals, learnings and configuration.
+The screenshots use sample data.
 
 → **[Observability and dashboard](docs/dashboard.md)**
 
@@ -351,6 +359,7 @@ hygiene and the read-mode guard are documented separately.
 - [agy (Antigravity)](docs/providers/agy.md)
 - [OpenCode](docs/providers/opencode.md)
 - [GitHub Copilot CLI](docs/providers/copilot.md)
+- [Gentle Shell](docs/providers/gentle-shell.md)
 - [Jules (cloud)](docs/providers/jules.md)
 
 **Reference**
@@ -394,7 +403,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE)
+agent-hub is released under the [MIT license](LICENSE). The dashboard also ships
+code and fonts from other projects, each under its own license: see
+[third-party notices](THIRD_PARTY_NOTICES.md).
 
 ---
 
