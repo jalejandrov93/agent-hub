@@ -136,7 +136,7 @@ export function Band({ setup }: { setup: SetupPath | null }) {
         <SkyCanvas band={band} show={show} />
         <div className="wrap">
           <div className="topline">
-            <span className="mark"><HubMark />agent-hub</span>
+            <span className="mark"><HubMark /><span>agent-hub</span></span>
             <nav aria-label="Main">
               <Link to="/now" aria-current={setup ? undefined : "page"}>Now</Link>
               <Link to="/setup" aria-current={setup ? "page" : undefined}>Setup</Link>

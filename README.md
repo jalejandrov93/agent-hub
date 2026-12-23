@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo-light.svg" alt="agent-hub logo" height="96">
+  <img src="docs/assets/logo-light.svg" alt="agent-hub logo" height="72">
 </picture>
 
 # agent-hub
