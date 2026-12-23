@@ -59,7 +59,7 @@ export function JobDetail({ job, extra }: { job: Job; extra?: React.ReactNode })
         {job.parentJobId ? <Row label="Reply to" mono>{job.parentJobId}</Row> : null}
         <Row label="Job" mono>{job.jobId}</Row>
       </dl>
-      <div className="grid content-start gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
         {writes ? (
           <section>
             <h3>Changes {diff ? <DiffStatsSummary stats={diff} /> : null}</h3>
