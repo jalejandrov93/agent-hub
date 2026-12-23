@@ -60,7 +60,8 @@ would be lost" only when it has no uncommitted files, no commits missing from a
 remote, no local files such as `.env`, no running job, no lock, and no use in the
 last 7 days. The command removes nothing.
 
-Sizes count files that worktrees share, such as pnpm packages, in each worktree.
+The size is what removing the worktree would free. Files with more hard links,
+such as the packages pnpm keeps in its store, are not counted, because they stay.
 
 ## Jobs whose session was closed
 

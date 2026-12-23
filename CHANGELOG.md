@@ -49,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Jobs outlive the session that started them. Another hub process (the dashboard
   service or a new session) saves the result, or stops the job at its timeout.
-- `agent-hub worktrees`: size of every worktree agents worked in, and what would
+- `agent-hub worktrees`: disk each worktree agents worked in would free, and what would
   be lost with it. It removes nothing.
 - `agent-hub history`: what a purge of jobs older than a day would delete and
   keep. `purge --yes` deletes it, and `AGENT_HUB_HISTORY_PURGE=on` does it every
