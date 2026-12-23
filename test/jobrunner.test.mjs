@@ -95,6 +95,19 @@ function fakeChild({ pid = 4242 } = {}) {
   return child
 }
 
+test('a finished job records its longest silence, and one that never wrote records none', async () => {
+  const { startJob, jobstore } = await freshModules(tmpHome())
+  const run = async (script) => {
+    const { job, done } = startJob({ agent: 'fake', model: 'x', task: 't', cwd: '/tmp', mode: 'read', title: 't', adapterFor: () => fakeAdapter(script) })
+    await done
+    return jobstore.readResult(job.jobId)
+  }
+  const spoke = await run(`console.log('working'); setTimeout(() => { ${SUCCESS_SCRIPT} }, 300)`)
+  assert.equal(spoke.status, 'succeeded')
+  assert.ok(spoke.longestQuietMs >= 250 && spoke.longestQuietMs < 5000, String(spoke.longestQuietMs))
+  assert.equal('longestQuietMs' in (await run('')), false)
+})
+
 test('a successful read job ends up succeeded, with text/tokens recorded and a job.finished event', async () => {
   const home = tmpHome()
   const { startJob, jobstore, eventlog } = await freshModules(home)

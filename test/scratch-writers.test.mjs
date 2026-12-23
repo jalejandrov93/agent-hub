@@ -623,6 +623,11 @@ test('truthful-results S1: rewriteCheckoutPaths leaves sibling directories and c
   assert.equal(rewrite(`${root}.bak/x`), `${root}.bak/x`)
   assert.equal(rewrite(`/mnt${root}/x`), `/mnt${root}/x`)
   assert.equal(rewrite(`run ${root}/node_modules`), `run ${root}/node_modules`)
+  // The rule holds for any file name, not only plain ASCII ones.
+  for (const name of ['my notes.txt', 'año~1.txt', 'page[id].txt']) {
+    fs.writeFileSync(path.join(root, name), 'x')
+    assert.equal(rewrite(`read ${root}/${name} and ${root}/src/a.js`), `read ${root}/${name} and ${dir}/src/a.js`)
+  }
   // B2: anything that continues the directory name is another directory.
   for (const suffix of ['@next', '+exp', '~', '#2', '=b', 'ñ']) assert.equal(rewrite(`${root}${suffix}/x`), `${root}${suffix}/x`)
   fs.mkdirSync(`${root} (copy)`)
@@ -707,4 +712,27 @@ test('truthful-results S1: a scoped writer does not inherit PWD/OLDPWD pointing 
   const [pwd, oldpwd, cwd] = fs.readFileSync(jobstore.responsePath(job.jobId), 'utf8').trim().split('|')
   assert.equal(pwd, cwd)
   assert.equal(oldpwd, '')
+})
+
+test('a snapshot of the caller checkout that fails never stops a scoped writer or its verification', async () => {
+  const home = tmpHome()
+  const { startJob, jobstore } = await freshModules(home)
+  const repo = makeRepo()
+  for (const failOn of [1, 2]) {
+    let calls = 0
+    const takeSnapshotFn = () => {
+      if (++calls === failOn) throw new Error('checkout unreadable')
+      return { head: null, entries: {} }
+    }
+    const { job, done } = runWriter(startJob, {
+      script: respond("'nothing to do'"), cwd: repo, writeScope: ['src/**'], env: { ...process.env, AGENT_HUB_HOME: home },
+      takeSnapshotFn, diffSnapshotsFn: () => ({ changed: false, paths: [] }),
+      verify: [{ name: 'ok', argv: [process.execPath, '-p', '1'] }],
+    })
+    await done
+    const final = jobstore.readResult(job.jobId)
+    assert.equal(final.status, 'succeeded', `call ${failOn}`)
+    assert.equal(final.verification?.ok, true, `call ${failOn}`)
+    assert.match(final.warnings[0], /applied no changes/)
+  }
 })

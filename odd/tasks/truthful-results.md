@@ -2,7 +2,7 @@
 
 Objective: a job reported as succeeded really applied its work, its check results are visible, and the dashboard server never blocks.
 Branch: `feat/truthful-results` (from `main` 2128653). Delivery: `ask-on-risk`, forecast ~400 authored lines. Runner: `npm test` (node --test), `npm test -w dashboard` (vitest).
-Plan: `docs/improvement-plan-2026-12-22.md`. Phases 3-7 are out of scope here.
+The improvement plan is kept outside the repository. Its phases 3-7 are out of scope here.
 
 ## Specs
 
@@ -20,9 +20,9 @@ Plan: `docs/improvement-plan-2026-12-22.md`. Phases 3-7 are out of scope here.
 
 ## Tasks
 
-- [x] T1 (S1, S2) — inline. RED: the agent changed out-of-scope `docs/d.txt` in the real checkout; GREEN after the fix. High risk item 2 (guards): own commit f40750a.
-- [x] T2 (S3) — inline. Commit 2fbaebf.
-- [x] T3 (S4, S5) — inline. Commit 6f028c4. Live data: `/api/state` 10.9 MB to 216 KB; graph 37 s off-thread, slowest state call meanwhile 1.2 s.
+- [x] T1 (S1, S2) — inline. RED: the agent changed out-of-scope `docs/d.txt` in the real checkout; GREEN after the fix. High risk item 2 (guards): own commit cb0d9a5.
+- [x] T2 (S3) — inline. Commit 8dae204.
+- [x] T3 (S4, S5) — inline. Commit 0372a3d. Live data: `/api/state` 10.9 MB to 216 KB; graph 37 s off-thread, slowest state call meanwhile 1.2 s.
 - [ ] T4 — independent verifier done (L6, L9); native review pending.
 
 ## Log

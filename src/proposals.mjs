@@ -384,6 +384,7 @@ export function decideProposal(id, status, env = process.env) {
           if (kind === 'add_candidate' && other.addCandidate?.model !== proposal.addCandidate?.model) continue
           other.status = 'superseded'
           other.decidedAt = decidedAt
+          other.supersededBy = proposal.id
         }
       }
 
@@ -395,6 +396,40 @@ export function decideProposal(id, status, env = process.env) {
 
   appendEvent({ kind: 'proposal.decided', taskType: decided.taskType, summary: `${status} ${id}` }, { env })
   return decided
+}
+
+/**
+ * Undo a decision: the proposal waits for an answer again, and the ones its
+ * acceptance replaced are in force again.
+ */
+export function reopenProposal(id, env = process.env) {
+  const { proposalsFile } = paths(env)
+  let reopened
+  updateJsonLocked(
+    proposalsFile,
+    (data) => {
+      const proposal = data.proposals.find((p) => p.id === id)
+      if (!proposal) throw new Error(`proposal not found: ${id}`)
+      if (proposal.status !== 'accepted' && proposal.status !== 'rejected') throw new Error(`invalid reopen, proposal is ${proposal.status}: ${id}`)
+      if (proposal.status === 'accepted') {
+        for (const other of data.proposals) {
+          if (other.status !== 'superseded' || other.taskType !== proposal.taskType) continue
+          // Records replaced before supersededBy existed are linked by their shared decision time.
+          const replacedByThis = other.supersededBy ? other.supersededBy === id : other.decidedAt === proposal.decidedAt
+          if (!replacedByThis) continue
+          other.status = 'accepted'
+          delete other.supersededBy
+        }
+      }
+      proposal.status = 'pending'
+      proposal.decidedAt = null
+      reopened = proposal
+      return data
+    },
+    { defaultValue: DEFAULT_PROPOSALS_FILE }
+  )
+  appendEvent({ kind: 'proposal.decided', taskType: reopened.taskType, summary: `reopened ${id}` }, { env })
+  return reopened
 }
 
 /**

@@ -1,4 +1,4 @@
-/* The band and the Now view. Scoped under .hub; Setup pages inside it keep using the shadcn tokens. */
+/* The band and the Now view. Scoped under .hub; the Setup pages are in setup.css. */
 .hub {
   --bg: light-dark(#ffffff, #141517); --plane: light-dark(#f1f1ef, #1f2023); --rule: light-dark(#dededb, #313237);
   --ink: light-dark(#17181b, #ededee); --dim: light-dark(#5b5d63, #a6a8af);
@@ -6,6 +6,8 @@
   --warn: light-dark(#8f5200, #efb04f); --warnfill: light-dark(#c47a0c, #e3a03a); --warntrack: light-dark(#f7e6cb, #44351c);
   --bad: light-dark(#b32a15, #ff8f7a); --badfill: light-dark(#c9341d, #ee6d55); --badtrack: light-dark(#f8dcd6, #4b251f); --onbad: light-dark(#fff, #1d0f0c);
   --ease: cubic-bezier(.23, 1, .32, 1);
+  /* The lettering of the logo: the name and the page title, nothing else. */
+  --title: "Overpass Variable", "Geist Variable", sans-serif;
   color: var(--ink);
   font-size: 15px;
   line-height: 1.45;
@@ -32,20 +34,25 @@ body { background: transparent; overflow-x: clip; }
 .band.hub { color: var(--on); }
 .band[data-tone="bad"] { --band: light-dark(#b92d17, #8a2614); --ondim: #ffe1da; --comet: #ffc9bd; }
 .band[data-tone="idle"] { --band: light-dark(#e2e2df, #26272b); --on: light-dark(#17181b, #ededee); --ondim: light-dark(#4c4e53, #b3b5bb); --dots: light-dark(#2742cc, #8398f7); }
-.band[data-page="setup"] { min-height: 0; padding-block: 10px; }
 .band :focus-visible { outline: 2px solid var(--on); outline-offset: 2px; border-radius: 4px; }
 .band h1:focus-visible { outline: 0; }
 .band > .wrap { position: relative; display: grid; grid-template-rows: auto 1fr auto; pointer-events: none; }
-.band[data-page="setup"] > .wrap { grid-template: auto / 1fr auto; gap: 4px 20px; align-items: center; }
 .band .topline { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; font-size: 14px; pointer-events: auto; }
-.band[data-page="setup"] .topline { grid-area: 1 / 1 / 2 / 3; margin: 0; }
-.band .mark { font-weight: 600; letter-spacing: -.01em; margin-inline-end: 8px; }
+.band .mark { display: flex; align-items: center; gap: 9px; font: 800 19px/1 var(--title); letter-spacing: -.02em; margin-inline-end: 8px; }
+/* Overpass sits high in its line box. */
+.band .mark span { padding-top: .16em; }
 .band nav { display: flex; gap: 4px; margin-inline-end: auto; }
 .band nav a { padding: 9px 12px; color: var(--ondim); border-radius: 6px; }
 .band nav a:hover { color: var(--on); }
 .band nav a[aria-current="page"] { color: var(--on); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
 .band .live { display: flex; align-items: center; gap: 6px; color: var(--ondim); }
 .band svg { width: 18px; height: 18px; flex: none; }
+.band .mark svg { width: auto; height: 24px; }
+.credit.wrap { display: flex; justify-content: end; padding-block: 0 20px; color: var(--dim); font-size: 14px; }
+.credit a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.credit a:hover { color: var(--ink); }
+.credit a:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; border-radius: 4px; }
+.credit svg { width: auto; height: 17px; color: var(--ink); }
 .band .tool { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; color: var(--ondim); cursor: pointer; }
 .band .tool:hover { color: var(--on); background: color-mix(in srgb, var(--on) 12%, transparent); }
 .band .only-dark, .dark .band .only-light { display: none; }
@@ -55,7 +62,7 @@ body { background: transparent; overflow-x: clip; }
 .band .sky { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--dots); caret-color: var(--comet); column-rule-color: var(--alarm); }
 .band .tip { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 10px; border-radius: 7px; background: var(--on); color: var(--band); font-size: 13px; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .band .tip[hidden] { display: none; }
-.band .verdict { align-self: end; max-width: 13ch; font-size: clamp(40px, 4.6vw, 64px); line-height: 1; font-weight: 600; letter-spacing: -.025em; text-wrap: balance; }
+.band .verdict { align-self: end; max-width: 13ch; font: 800 clamp(40px, 4.6vw, 64px)/1.02 var(--title); letter-spacing: -.025em; text-wrap: balance; }
 .band .verdict span { display: inline-block; animation: word .7s var(--ease) backwards; animation-delay: calc(var(--i) * 70ms); }
 .band .sub { max-width: 52ch; margin-top: 14px; min-height: 1.45em; color: var(--ondim); font-size: 16px; text-wrap: pretty; }
 .spark-layer { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
@@ -195,17 +202,6 @@ body { background: transparent; overflow-x: clip; }
   &.enter .meter i, &.enter .lane .cap { animation: grow 1.2s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 55ms + 200ms); }
 }
 
-/* ---------- setup ---------- */
-.hub.setup { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px 48px; padding-block: 26px 48px; }
-.setup-nav { display: grid; gap: 2px; align-content: start; position: sticky; top: 20px; height: max-content; }
-.setup-nav a { padding: 8px 12px; border-radius: 7px; color: var(--dim); }
-.setup-nav a:hover { color: var(--ink); background: var(--plane); }
-.setup-nav a[aria-current="page"] { color: var(--ink); background: var(--plane); font-weight: 600; }
-.setup .opt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; max-width: 760px; padding-block: 14px; border-top: 1px solid var(--rule); }
-.setup .opt > :first-child { flex: 1 1 240px; }
-.setup .opt b { font-weight: 600; }
-.setup .opt small { display: block; font-size: 13px; color: var(--dim); }
-
 @media (max-width: 1120px) {
   .now .axis, .now .job .row { grid-template-columns: minmax(0, 1fr) 80px 96px; }
   .now .axis div { grid-column: 1 / -1; }
@@ -213,18 +209,17 @@ body { background: transparent; overflow-x: clip; }
   .now .detail { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
-  .now .cols, .hub.setup { grid-template-columns: minmax(0, 1fr); }
-  .setup-nav { position: static; display: flex; overflow-x: auto; }
-  .setup-nav a { white-space: nowrap; }
+  .now .cols { grid-template-columns: minmax(0, 1fr); }
   .band[data-page="now"] { padding-bottom: 236px; }
   .band .verdict, .band .sub { max-width: none; }
   .band .verdict { font-size: 36px; }
 }
 @media (max-width: 600px) {
-  .band .mark { display: none; }
+  .band .mark { margin-inline-end: 0; }
+  .band .mark span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .band .topline { gap: 6px; }
   .band .sub { font-size: 15px; }
-  .band nav a, .setup-nav a, .now .btn, .now .hold { min-height: 44px; align-content: center; }
+  .band nav a, .now .btn, .now .hold { min-height: 44px; align-content: center; }
   .band .tool { width: 44px; height: 44px; }
   .now .prov > button { min-height: 44px; }
   .now .win { grid-template-columns: 70px minmax(40px, 1fr) 52px 80px; }

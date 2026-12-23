@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import App from "./App"
-import { SETUP_PAGES } from "./lib/nav"
 import { router } from "./routes/tree"
 
 class NoopEventSource {
@@ -30,6 +29,7 @@ const posts: string[] = []
 function answer(url: string) {
   if (url.includes("/api/state")) return state
   if (url.includes("/api/config")) return CONFIG
+  if (url.includes("/api/routes")) return { tasks: [], removed: [] }
   if (url.includes("/api/metrics")) return { generatedAt: ago(0), groupBy: [], rows: [] }
   if (url.includes("/api/quota")) {
     return { agents: [{ agent: "copilot", model: "auto", quota: { windows: [{ id: "w", label: "Primary", usedPercent: 88, usageKnown: true, resetsAt: ago(-300), windowMinutes: 10080 }] } }] }
@@ -114,11 +114,8 @@ describe("routes", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/now"))
   })
 
-  it("lists every setup page and saves alert choices", async () => {
-    await open("/setup")
-    const nav = await screen.findByRole("navigation", { name: "Setup" })
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(SETUP_PAGES.map((p) => p.label))
-    expect(screen.getByRole("heading", { level: 1, name: "Alerts" })).toBeTruthy()
-    expect(screen.getByRole("combobox", { name: "Call a job stuck after" }).textContent).toContain("10 min")
+  it.each([["/agents", "/setup"], ["/providers", "/accounts"], ["/cloud", "/accounts"], ["/config", "/preferences"], ["/tools", "/preferences"]])("%s leads to %s", async (path, to) => {
+    await open(path)
+    await waitFor(() => expect(router.state.location.pathname).toBe(to))
   })
 })

@@ -44,6 +44,8 @@ import type {
   DiffFileEntry,
   ChangedFilesMismatch,
   DiffStatsResponse,
+  RouteStep,
+  RoutesResponse,
 } from "@shared"
 
 export type AgentRow = z.infer<typeof AgentStatusRow>
@@ -54,6 +56,9 @@ export type ConfigResponseT = z.infer<typeof ConfigResponse>
 export type MetricsResponseT = z.infer<typeof MetricsResponse>
 export type MetricsRowT = z.infer<typeof MetricsRow>
 export type BreakerStateT = z.infer<typeof BreakerState>
+export type RouteStepT = z.infer<typeof RouteStep>
+export type RoutesResponseT = z.infer<typeof RoutesResponse>
+export type RouteTaskT = RoutesResponseT["tasks"][number]
 export type QuotaWindowT = z.infer<typeof QuotaWindow>
 export type QuotaInfoT = z.infer<typeof QuotaInfo>
 export type AgentQuotaRowT = z.infer<typeof AgentQuotaRow>

@@ -29,6 +29,7 @@ import {
   AgysSnapshotResponse,
   ModelPolicyResponse,
   DiffStatsResponse,
+  RoutesResponse,
 } from "@shared"
 import type {
   StateResponseT,
@@ -57,6 +58,7 @@ import type {
   CloudSourceCacheEntryT,
   McpToolsResponseT,
   DiffStatsResponseT,
+  RoutesResponseT,
 } from "./types"
 
 
@@ -114,6 +116,10 @@ export function getConfig(): Promise<ConfigResponseT> {
   return fetchJson(ConfigResponse, "/api/config")
 }
 
+export function getRoutes(): Promise<RoutesResponseT> {
+  return fetchJson(RoutesResponse, "/api/routes")
+}
+
 export function getMetrics(): Promise<MetricsResponseT> {
   return fetchJson(MetricsResponse, "/api/metrics")
 }
@@ -138,7 +144,7 @@ export function refreshProposals(): Promise<ProposalsResponseT> {
   return fetchJson(ProposalsResponse, "/api/proposals/refresh", writeInit("POST"))
 }
 
-export function decideProposal(id: string, decision: "accept" | "reject"): Promise<ProposalT> {
+export function decideProposal(id: string, decision: "accept" | "reject" | "reopen"): Promise<ProposalT> {
   return fetchJson(Proposal, `/api/proposals/${encodeURIComponent(id)}/${decision}`, writeInit("POST"))
 }
 
@@ -147,7 +153,7 @@ export function getLearnings(): Promise<{ learnings: LearningT[] }> {
   return fetchJson(LearningsPayload, "/api/learnings")
 }
 
-export function decideLearning(id: string, decision: "approve" | "reject"): Promise<LearningT> {
+export function decideLearning(id: string, decision: "approve" | "reject" | "reopen"): Promise<LearningT> {
   return fetchJson(Learning, `/api/learnings/${encodeURIComponent(id)}/${decision}`, writeInit("POST"))
 }
 
@@ -179,6 +185,7 @@ export function setOverride(params: {
   agent: string
   model: string
   hold?: boolean
+  removed?: boolean
   breakerReset?: boolean
   reason?: string
 }): Promise<unknown> {

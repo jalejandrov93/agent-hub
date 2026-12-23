@@ -65,30 +65,49 @@ export function appendEvent(event, { env = process.env } = {}) {
   return normalized
 }
 
+/** Last answers of readTail(), per log file and length, valid while the file has not changed. */
+const tails = new Map()
+const MAX_TAILS = 8
+
 /**
  * Read the last N valid JSON lines from the event log, oldest-first.
  * Malformed lines (partial writes, manual edits) are skipped, never thrown.
+ *
+ * The breakers ask this dozens of times for one route(), and the log grows to
+ * several MB, so only the lines needed are parsed and an unchanged file is not
+ * read again. Events are shared between calls: treat them as read-only.
  */
 export function readTail({ n = 200, env = process.env } = {}) {
   const { eventsFile } = paths(env)
+  const key = `${n}:${eventsFile}`
   let raw
+  let stamp
   try {
+    const { ino, size, mtimeNs } = fs.statSync(eventsFile, { bigint: true })
+    stamp = `${ino}:${size}:${mtimeNs}`
+    const known = tails.get(key)
+    if (known?.stamp === stamp) return known.events.slice()
     raw = fs.readFileSync(eventsFile, 'utf8')
   } catch (error) {
     if (error.code === 'ENOENT') return []
     throw error
   }
 
-  const lines = raw.split('\n').filter((l) => l.length > 0)
-  const parsed = []
-  for (const line of lines) {
+  const lines = raw.split('\n')
+  const events = []
+  for (let i = lines.length - 1; i >= 0 && events.length < n; i--) {
+    if (lines[i].length === 0) continue
     try {
-      parsed.push(JSON.parse(line))
+      events.push(JSON.parse(lines[i]))
     } catch {
       // skip malformed line
     }
   }
-  return parsed.slice(-n)
+  events.reverse()
+  tails.delete(key)
+  tails.set(key, { stamp, events })
+  if (tails.size > MAX_TAILS) tails.delete(tails.keys().next().value)
+  return events.slice()
 }
 
 export function eventsFilePath(env = process.env) {

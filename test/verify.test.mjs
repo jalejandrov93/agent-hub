@@ -752,6 +752,9 @@ test('verificationOutcome: separates failed checks from checks that could not ru
   const check = (over) => ({ name: 'c', ok: false, exitCode: 1, durationMs: 5, outputTail: '', ...over })
   const outcome = (...checks) => verificationOutcome({ ok: checks.every((c) => c.ok), checks })
   assert.equal(verificationOutcome(null), null)
+  // A damaged record is reported, never thrown: one would blank the whole dashboard.
+  assert.equal(verificationOutcome({ ok: false, checks: {} }), 'could_not_check')
+  assert.equal(verificationOutcome({ ok: false, checks: [null, { ok: false, kind: 'command', exitCode: 1 }] }), 'failed')
   assert.equal(verificationOutcome({ ok: null, checks: [], skipped: true }), null)
   assert.equal(outcome(check({ ok: true, exitCode: 0 })), 'passed')
   assert.equal(outcome(check({ outputTail: '3 errors' })), 'failed')

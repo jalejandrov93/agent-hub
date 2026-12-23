@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" alt="agent-hub logo" height="72">
+</picture>
+
 # agent-hub
 
 > Local MCP orchestration layer for delegating bounded coding tasks across
@@ -390,3 +395,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 [MIT](LICENSE)
+
+---
+
+<a href="https://codedbyjav.cc/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cj-dark.svg">
+    <img src="docs/assets/cj-light.svg" alt="CJ" height="24">
+  </picture>
+</a>
+
+Made by [codedbyjav.cc](https://codedbyjav.cc/).

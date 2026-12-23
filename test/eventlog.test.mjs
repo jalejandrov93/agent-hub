@@ -100,3 +100,34 @@ test('N concurrent child processes each appending M events produce N*M valid JSO
     assert.ok(typeof parsed.seq === 'number')
   }
 })
+
+test('readTail reads an unchanged log once, and sees every append and replacement', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-tail-'))
+  const env = { AGENT_HUB_HOME: home }
+  const { readTail, eventsFilePath } = await import('../src/eventlog.mjs')
+  const file = eventsFilePath(env)
+  const line = (i) => JSON.stringify({ kind: 'job.failed', i }) + '\n'
+  fs.writeFileSync(file, line(1) + 'broken\n' + line(2) + line(3))
+  const real = fs.readFileSync
+  let reads = 0
+  fs.readFileSync = (...args) => {
+    if (args[0] === file) reads++
+    return real(...args)
+  }
+  try {
+    const tail = (n) => readTail({ n, env }).map((e) => e.i)
+    assert.deepEqual(tail(2), [2, 3])
+    assert.deepEqual(tail(3), [1, 2, 3])
+    assert.deepEqual(tail(2), [2, 3])
+    assert.equal(reads, 2, 'one read per requested length')
+    fs.appendFileSync(file, line(4))
+    assert.deepEqual(tail(2), [3, 4])
+    readTail({ n: 2, env }).pop()
+    assert.deepEqual(tail(2), [3, 4], 'callers get their own list')
+    fs.rmSync(file)
+    assert.deepEqual(tail(2), [])
+  } finally {
+    fs.readFileSync = real
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

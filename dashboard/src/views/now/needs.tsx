@@ -127,7 +127,7 @@ export function Needs() {
           <Need
             icon={CircleHelp}
             title={`${plural(learnings, "learning")} to review`}
-            actions={<Link className="btn" to="/approvals" search={{ tab: "learnings" }}>Review</Link>}
+            actions={<Link className="btn" to="/approvals">Review</Link>}
           >
             Notes from past jobs. An approved one is added to the prompts of similar jobs.
           </Need>

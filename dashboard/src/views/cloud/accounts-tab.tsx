@@ -1,17 +1,16 @@
 import * as React from "react"
-import { useAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation, useSetAccountPolicyMutation, useRefreshAccountSourcesMutation } from "@/lib/queries"
+import { useAccountsQuery, useCreateAccountMutation, useUpdateAccountMutation, useDeleteAccountMutation, useRefreshAccountSourcesMutation } from "@/lib/queries"
 import { DataTable, type DataTableColumn } from "@/components/DataTable"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from "@/components/ui/select"
 import { StatusBadge } from "@/components/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Trash, RefreshCw, Pencil } from "lucide-react"
 import { RelativeTime } from "@/components/RelativeTime"
-import type { CloudAccount, AccountPolicy } from "@/lib/types"
+import type { CloudAccount } from "@/lib/types"
 
 /** sourcesStatus is 'ok' | 'no_source_access' | 'error', or absent when never refreshed. */
 function sourcesStatusValue(status: string | null | undefined): string {
@@ -146,7 +145,6 @@ function AccountActions({ account }: { account: CloudAccount }) {
 export function AccountsTab() {
   const { data, isLoading } = useAccountsQuery()
   const [isAddOpen, setIsAddOpen] = React.useState(false)
-  const setPolicyMut = useSetAccountPolicyMutation()
   const updateMut = useUpdateAccountMutation()
 
   if (isLoading || !data) {
@@ -220,24 +218,7 @@ export function AccountsTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Select
-            value={data.policy}
-            onValueChange={(v) => setPolicyMut.mutate(v as AccountPolicy)}
-          >
-            <SelectTrigger className="w-[180px]" id="policy-select">
-              <SelectValue placeholder="Select policy" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="round_robin">Round Robin</SelectItem>
-                <SelectItem value="least_used">Least Used</SelectItem>
-                <SelectItem value="priority">Priority</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="flex justify-end">
         <Button onClick={() => setIsAddOpen(true)}>Add account</Button>
         <AccountFormDialog isOpen={isAddOpen} onOpenChange={setIsAddOpen} onClose={() => setIsAddOpen(false)} />
       </div>

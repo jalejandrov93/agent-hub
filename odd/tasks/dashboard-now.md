@@ -15,7 +15,7 @@ Objective: ship the approved two-view design with real data. Branch `feat/dashbo
 - [x] T1 (S3) — `lastActivityAt` on active jobs in `/api/state`. Inline.
 - [x] T2 (S1, S3, S4) — view model with tests, Now view, new shell and routes, old views removed. Inline.
 - [x] T3 (S2) — effects ported to typed modules with cleanup. Inline.
-- [x] T4 — docs, full checks, browser check on real data. Installed and checked live at 127.0.0.1:7777. Commits: 73a336a, 2cf5e1b, 47e9604.
+- [x] T4 — docs, full checks, browser check on real data. Installed and checked live at 127.0.0.1:7777. Commits: 7590227, de8cb37, a06beed.
 
 ## Log
 

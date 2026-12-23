@@ -1,0 +1,95 @@
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
+import * as api from "@/lib/api"
+import { qk } from "@/lib/query-keys"
+import { useRefreshAgentsMutation, useRefreshDiscoveryMutation, useRoutesQuery, useSetOverrideMutation, useStateQuery } from "@/lib/queries"
+import { buildBoard, hitBy, type Board, type Model, type Task } from "@/lib/setup"
+import { plural } from "@/lib/hub"
+import { done, failed, Page } from "./parts"
+import { OpenCodeModels } from "./opencode-models"
+import { Switchboard } from "./switchboard"
+import { useBoard } from "./use-setup-scene"
+
+function Path({ task }: { task: Task }) {
+  return (
+    <div className="route" aria-live="polite">
+      <div>
+        <h2>{task.name}</h2>
+        <p className="dim">{task.why}</p>
+      </div>
+      <ol>
+        {task.steps.map((s) => (
+          <li key={s.key}>
+            <div className={`step ${s.state}`}>
+              <b>{s.title}</b>
+              <small>{s.note}</small>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** Asks every CLI for its models first, then checks each model against that list. */
+function CheckAll() {
+  const discover = useRefreshDiscoveryMutation()
+  const refresh = useRefreshAgentsMutation()
+  const busy = discover.isPending || refresh.isPending
+  const run = async () => {
+    try {
+      await discover.mutateAsync()
+      const { results } = await refresh.mutateAsync({})
+      const bad = results.filter((r) => r.status === "unavailable").length
+      done(`${plural(results.length - bad, "model")} can take work${bad ? `, ${bad} cannot` : ""}`)
+    } catch (error) {
+      failed("The check did not finish")(error as Error)
+    }
+  }
+  return <button type="button" className="btn" disabled={busy} onClick={() => void run()}>{busy ? "Checking" : "Check all models"}</button>
+}
+
+const worst = (board: Board) => (board.tasks.find((t) => t.state === "dead") ?? board.tasks.find((t) => t.state === "weak") ?? board.tasks[0])?.id ?? null
+
+export function RoutingView() {
+  const board = useBoard()
+  const routes = useRoutesQuery()
+  const { task: asked } = useSearch({ from: "/setup" })
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const override = useSetOverrideMutation()
+  const agents = useStateQuery().data?.agents ?? []
+  const choose = (task: string) => void navigate({ to: "/setup", search: { task }, replace: true, resetScroll: false })
+
+  const setOff = (model: Model, off: boolean) =>
+    override.mutate(
+      { agent: model.agent, model: model.model, hold: off },
+      {
+        onError: failed(`Could not change ${model.name}`),
+        // Show the task this hits hardest, once the hub says where its tasks went.
+        onSuccess: async () => {
+          if (!off) return
+          const fresh = await queryClient.fetchQuery({ queryKey: qk.routes, queryFn: api.getRoutes })
+          const hit = hitBy(buildBoard({ routes: fresh, agents }).tasks, model.key)
+          if (hit) choose(hit)
+        },
+      }
+    )
+
+  if (routes.isError && !board) return <Page><p className="note">Could not read the routes: {routes.error.message}</p></Page>
+  if (!board) return <Page><p className="note">Reading who takes each task.</p></Page>
+  const task = board.tasks.find((t) => t.id === asked) ?? board.tasks.find((t) => t.id === worst(board))
+  return (
+    <Page>
+      <section aria-label="Routes">
+        <div className="head">
+          <p className="dim">Choose a task to see its path. Turn a model off and its tasks move to the next choice.</p>
+          <CheckAll />
+        </div>
+        {task ? <Path task={task} /> : null}
+        <Switchboard board={board} task={task?.id ?? null} onTask={choose} onOff={setOff} />
+      </section>
+      <OpenCodeModels />
+    </Page>
+  )
+}
