@@ -75,7 +75,9 @@ export function parseAgysList(stdout) {
       rawPrio = values.PRIO
       rawEmail = values.EMAIL
       rawPath = values.PATH?.split(/\s+/).join(' ')
-      status = values.STATUS
+      // agys marks the default account next to its status: 'active (default)'.
+      status = values.STATUS?.replace(/\s*\(default\)$/i, '')
+      if (status !== values.STATUS) active = true
       tier = values.TIER
     } else {
       let rest = ''

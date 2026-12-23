@@ -86,8 +86,9 @@ export function dispatcherRepoRoot(cwd = process.cwd()) {
 
 /**
  * Best-effort origin capture for dispatch/delegate handlers: records the
- * dispatcher in harness_origins and merges `harnessSessionId?` + `repo.root`
- * into the job's result.json (additive). Never throws.
+ * dispatcher in harness_origins and merges `harnessSessionId?` + `dispatcherRoot`
+ * into the job's result.json (additive). `repo` is not touched: it describes
+ * the job's own cwd, which can be another project. Never throws.
  * @returns {object|null} the stored row, or null when skipped/failed
  */
 export function recordDispatchOrigin({ jobId, extra, harness, env = process.env, cwd } = {}) {
@@ -101,7 +102,7 @@ export function recordDispatchOrigin({ jobId, extra, harness, env = process.env,
     try {
       updateResult(String(jobId), {
         ...(harnessSessionId != null ? { harnessSessionId } : {}),
-        ...(root ? { repo: { root } } : {}),
+        ...(root ? { dispatcherRoot: root } : {}),
       }, env)
     } catch { /* job record missing: skip */ }
     return row

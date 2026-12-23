@@ -619,6 +619,21 @@ personal  active  Free  0     personal@example.com  CLI`)
   assert.equal(parsed.some((profile) => profile.name === 'Profiles:'), false)
 })
 
+test('parseAgysList finds the default account when it is marked in the STATUS column', () => {
+  const parsed = parseAgysList(`Profiles:
+PROFILE   STATUS            TIER       PRIO  EMAIL                 CONFIG
+work      active            Pro Trial  0     work@example.com      CLI
+personal  active (default)  Pro Trial  2     personal@example.com  CLI`)
+
+  assert.deepEqual(
+    parsed.map(({ name, email, active, priority, status, tier }) => ({ name, email, active, priority, status, tier })),
+    [
+      { name: 'work', email: 'work@example.com', active: false, priority: 0, status: 'active', tier: 'Pro Trial' },
+      { name: 'personal', email: 'personal@example.com', active: true, priority: 2, status: 'active', tier: 'Pro Trial' },
+    ]
+  )
+})
+
 test('parseAgysQuota tolerantly parses valid json and junk input', () => {
   const parsed = parseAgysQuota(JSON.stringify(FIXTURE_AGYS_QUOTA))
   assert.ok(parsed.work)

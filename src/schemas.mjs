@@ -286,6 +286,10 @@ export const JobRecord = z
       })
       .nullable()
       .optional(),
+    // Who asked for the job: git root of the MCP server's cwd and, when the
+    // harness exposes it, its session id (src/harness/origin.mjs).
+    dispatcherRoot: z.string().optional(),
+    harnessSessionId: z.string().optional(),
     // T3 (opencode-live-catalog): non-fatal warnings recorded on a job, e.g.
     // a requested reasoning-effort variant dropped because the live catalog
     // no longer offers it (src/catalog.mjs validateVariant). Absent/empty
