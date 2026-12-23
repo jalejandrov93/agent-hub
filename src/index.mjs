@@ -10,6 +10,7 @@ import { paths } from './config.mjs'
 import { initDb } from './storage/index.mjs'
 import { rescueWriterCopies } from './history.mjs'
 import { watchAbandonedJobs } from './adopt.mjs'
+import { assertListedModel } from './listed-model.mjs'
 import { reconcileOrphans, listJobs, readResult, responsePath } from './jobstore.mjs'
 import { agentsStatusTool, routeTool, knownTaskTypes } from './tools/agents.mjs'
 import { delegateTool, jobWaitTool, jobStatusTool, jobResultTool, jobCancelTool, jobReplyTool } from './tools/jobs.mjs'
@@ -582,7 +583,8 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
     writeScope: writeScopeArg,
   }
 
-  const delegateHandler = ({ agent, model, task, cwd, mode, timeoutS, title, variant, taskType, profile, verify, isolation, output, writeScope }, extra) => {
+  const delegateHandler = async ({ agent, model, task, cwd, mode, timeoutS, title, variant, taskType, profile, verify, isolation, output, writeScope }, extra) => {
+    await assertListedModel({ agent, model })
     const res = delegateFn({ agent, model, task, cwd, mode, timeoutS, title, variant, taskType, profile, verify, isolation, output, writeScope })
     // C1.2 origin mapping (best-effort, mapping-only): remember which
     // harness session this job came from for a future wake-up bridge.
@@ -615,10 +617,6 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       outputSchema: DelegateResponse,
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
-    // delegateTool is SYNCHRONOUS (it returns the job record, it does not wait
-    // for the job) -- do not reach for .then() here. guard() awaits whatever
-    // the handler returns, so a plain object is correct. dispatch() below can
-    // use .then() only because it really is async.
     guard(withTracking('delegate', delegateHandler))
   )
 
@@ -820,12 +818,12 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       outputSchema: TaskTurnResponse,
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
-    guard(({ agent, model, title, task, planRef, cwd, mode, timeoutS, variant, taskType }, extra) =>
-      taskAssignTool({ agent, model, title, task, planRef, cwd, mode, timeoutS, variant, taskType }).then((res) => {
-        recordDispatchOrigin({ jobId: res?.jobId, extra, harness: null, env: process.env })
-        return res
-      })
-    )
+    guard(async ({ agent, model, title, task, planRef, cwd, mode, timeoutS, variant, taskType }, extra) => {
+      await assertListedModel({ agent, model })
+      const res = await taskAssignTool({ agent, model, title, task, planRef, cwd, mode, timeoutS, variant, taskType })
+      recordDispatchOrigin({ jobId: res?.jobId, extra, harness: null, env: process.env })
+      return res
+    })
   )
 
   register(

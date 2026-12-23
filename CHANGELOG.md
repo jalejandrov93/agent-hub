@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `delegate` and `task_assign` refuse a model the agent does not list, and name
+  the closest ones. Before, a job was started only to fail.
 - `agys list` is read by column name, so its new STATUS and TIER columns no
   longer shift the email and priority, and the default account is found when it
   is marked in the STATUS column.

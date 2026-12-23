@@ -139,7 +139,8 @@ target state for later slices); file:line refs ground what already exists.
   agent+model and handle failure themselves. Exact execution without policy: it
   skips routing, policy recovery, circuit breakers, `dispatchKey` idempotency
   and execution lineage. Returns `{jobId, status:'queued'}` immediately and
-  never waits (it is synchronous by contract).
+  never waits for the job. A model that agy, opencode or gentle-shell does not
+  list is refused before a job exists, with the closest names.
 - `dispatch()`: execution WITH policy, idempotency, and lineage. Dedupes by
   `dispatchKey` (concurrent dispatches with the same key share one job),
   applies `waitMode` (`none`|`attention`|`terminal`), and handles preflight
