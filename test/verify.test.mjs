@@ -757,8 +757,12 @@ test('verificationOutcome: separates failed checks from checks that could not ru
   assert.equal(outcome(check({ outputTail: '3 errors' })), 'failed')
   assert.equal(outcome(check({ exitCode: null })), 'could_not_check', 'timed out or never started')
   assert.equal(outcome(check({ exitCode: 127 })), 'could_not_check')
-  assert.equal(outcome(check({ outputTail: 'sh: 1: tsc: not found\n' })), 'could_not_check')
-  assert.equal(outcome(check({ outputTail: 'WARN Local package.json exists, but node_modules missing, did you mean to install?' })), 'could_not_check')
+  const pnpmWithoutModules = ' WARN   Local package.json exists, but node_modules missing, did you mean to install?\nsh: 1: tsc: not found\n ELIFECYCLE  Command failed.'
+  assert.equal(outcome(check({ outputTail: pnpmWithoutModules })), 'could_not_check')
+  // B3: the same words inside a test report are not proof that nothing ran.
+  assert.equal(outcome(check({ outputTail: 'not ok 1 - unknown verb prints: command not found' })), 'failed')
+  assert.equal(outcome(check({ outputTail: 'expected "node_modules missing"\n' })), 'failed')
+  assert.equal(outcome(check({ outputTail: 'sh: 1: tsc: not found\n' })), 'failed')
   assert.equal(outcome(check({ outputTail: "error TS2307: Cannot find module '@/new-file'" })), 'failed', 'may be a broken import by the agent')
   assert.equal(outcome(check({ exitCode: null, durationMs: null })), 'failed', 'artifact/diff/schema checks have no exit code')
   assert.equal(outcome(check({ exitCode: 127 }), check({ outputTail: 'AssertionError' })), 'failed', 'one real failure wins')

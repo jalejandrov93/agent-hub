@@ -57,9 +57,10 @@ from who chose it:
   starts with your uncommitted changes, so a rewind there would become a diff
   that reverts them when applied.
 - The same prompt names the scratch copy as the working copy, and every mention
-  of the caller's checkout in the task (absolute, `~/` or `$HOME/`) is rewritten
-  to it. A path that exists only in the checkout, such as an ignored
-  `node_modules`, is left as written because the copy cannot provide it.
+  of the caller's checkout in the task and title (absolute, `~/`, `$HOME/`, or
+  the symlink `cwd` came through) is rewritten to it. A path that exists only in
+  the checkout, such as an ignored `node_modules`, is left as written because the
+  copy cannot provide it. This is a mitigation, not a sandbox.
 - A write that succeeds without changing anything sets `noChanges: true` and
   adds a `warnings` entry, both returned by `job_status`, `job_wait` and
   `job_result`. For a scoped writer the warning lists files that changed in the

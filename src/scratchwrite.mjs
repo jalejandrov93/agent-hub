@@ -63,35 +63,80 @@ export function assertWriteScope(writeScope, mode) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** `text` as it may be written in a prompt: raw, shell-escaped or URL-encoded spaces. */
+const writtenForms = (text) => (text.includes(' ') ? [text, text.replaceAll(' ', '\\ '), encodeURI(text)] : [text])
+
+/** Every spelling of the caller's checkout, mapped to its place in the copy. */
+function checkoutSpellings({ root, dir, cwd, copyCwd, home }) {
+  const known = new Map([[root, dir]])
+  try {
+    known.set(fs.realpathSync(root), dir)
+  } catch {
+    // keep the literal root
+  }
+  if (cwd && copyCwd) {
+    // `root` comes from git with symlinks resolved. The caller may have come
+    // through a link, and its own spelling is the one the prompt will use.
+    const given = path.resolve(cwd)
+    const below = path.relative(dir, copyCwd)
+    known.set(given, copyCwd)
+    if (below && given.endsWith(path.sep + below)) known.set(given.slice(0, -below.length - 1), dir)
+  }
+  const spellings = new Map()
+  for (const [from, to] of known) {
+    const rel = path.relative(home, from)
+    const underHome = rel && !rel.startsWith('..') && !path.isAbsolute(rel)
+    const forms = underHome ? [from, `~/${rel}`, `$HOME/${rel}`, `\${HOME}/${rel}`, `"$HOME"/${rel}`] : [from]
+    for (const form of forms.flatMap(writtenForms)) spellings.set(form, { from, to })
+  }
+  return spellings
+}
+
+/** Existing directories next to `from` whose name continues it, such as `repo (copy)`: the rest of each name. */
+function siblingSuffixes(from) {
+  const base = path.basename(from)
+  try {
+    return fs.readdirSync(path.dirname(from)).filter((name) => name.length > base.length && name.startsWith(base)).map((name) => name.slice(base.length))
+  } catch {
+    return []
+  }
+}
+
+/** True for a path the copy cannot provide: ignored files. An empty directory is not one, git just does not carry it. */
+function onlyInCheckout(original, copied) {
+  if (fs.existsSync(copied) || !fs.existsSync(original)) return false
+  try {
+    return fs.readdirSync(original).length > 0
+  } catch {
+    return true // a file
+  }
+}
+
 /**
  * Point every mention of the caller's checkout in a scoped writer's prompt at
  * its scratch copy. An agent told to edit `/repo/src/a.js` edits exactly that
  * file, bypassing the copy and its writeScope, so the prompt must not name
- * the checkout. Covers the literal and resolved root, and their `~/` and
- * `$HOME/` spellings. Left alone: other directories sharing the prefix
- * (`/repo-worktrees`), and paths that exist only in the checkout (ignored
- * files such as `node_modules`), which the copy cannot provide.
+ * the checkout. Covers the resolved root, the caller's own (possibly
+ * symlinked) spelling, and their `~/` and `$HOME/` forms. Left alone: other
+ * directories that share the prefix (`/repo-worktrees`, `/repo@next`), and
+ * paths that exist only in the checkout, such as an ignored `node_modules`.
+ * This removes the paths the hub knows about; it is not a sandbox.
  */
-export function rewriteCheckoutPaths(text, { root, dir, home = os.homedir() }) {
+export function rewriteCheckoutPaths(text, { root, dir, cwd = null, copyCwd = null, home = os.homedir() }) {
   if (!text) return text
-  const roots = new Set([root])
-  try {
-    roots.add(fs.realpathSync(root))
-  } catch {
-    // keep the literal root
-  }
-  const spellings = [...roots]
-  for (const known of roots) {
-    const rel = path.relative(home, known)
-    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) spellings.push(`~/${rel}`, `$HOME/${rel}`, `\${HOME}/${rel}`)
-  }
-  const alternatives = spellings.sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')
-  // The root must end at a separator, a delimiter, or sentence punctuation.
-  const mention = new RegExp(`(?<![\\w.-])(?:${alternatives})(?=(/[\\w.@+/-]*)?)(?![\\w-]|\\.\\w)`, 'g')
-  return String(text).replace(mention, (match, rest) => {
-    const rel = (rest ?? '').replace(/^\/+/, '').replace(/[./]+$/, '')
-    if (rel && !fs.existsSync(path.join(dir, rel)) && fs.existsSync(path.join(root, rel))) return match
-    return dir
+  const spellings = checkoutSpellings({ root, dir, cwd, copyCwd, home })
+  const siblings = new Map([...spellings.values()].map(({ from }) => [from, siblingSuffixes(from)]))
+  const alternatives = [...spellings.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')
+  // Before: not in the middle of a longer path, except a glued flag (`-C/repo`).
+  // After: the end, a separator, or punctuation that cannot continue a name.
+  const mention = new RegExp(`(?:(?<![\\w.-])|(?<=(?:^|\\s)-[A-Za-z]))(?:${alternatives})(?=$|[/\\s"'\`)\\]}<>,;:!?|&*\\\\]|\\.(?!\\w))`, 'g')
+  return String(text).replace(mention, (match, offset, whole) => {
+    const { from, to } = spellings.get(match)
+    const after = whole.slice(offset + match.length)
+    if (siblings.get(from).some((suffix) => after.startsWith(suffix))) return match
+    const rel = (after.match(/^\/[\w.@+/-]*/)?.[0] ?? '').replace(/^\/+/, '').replace(/[./]+$/, '')
+    if (rel && onlyInCheckout(path.join(from, rel), path.join(to, rel))) return match
+    return to
   })
 }
 

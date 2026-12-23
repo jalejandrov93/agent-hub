@@ -53,7 +53,7 @@ export const VIEW_META: Record<RouteName, ViewMeta> = {
   },
   history: {
     label: "Job history",
-    tip: "Completed, failed, and canceled jobs.",
+    tip: "Jobs finished in the last 24 hours, and older ones holding an unapplied patch.",
   },
   approvals: {
     label: "Approvals",

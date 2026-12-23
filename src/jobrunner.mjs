@@ -595,16 +595,17 @@ export function startJob({
   // The agent must never be told the caller's own path: it would edit there
   // directly, past the copy and the writeScope. The guard appears once, first
   // unless hub notes already wrap a task that carries it.
+  const toCopy = (text) => rewriteCheckoutPaths(text, { root: scratch.root, dir: scratch.dir, cwd, copyCwd: scratch.cwd })
   const taskText = String(effectiveTask ?? '')
   const body = taskText.startsWith(SCRATCH_WRITER_GUARD) ? taskText.slice(SCRATCH_WRITER_GUARD.length).trimStart() : taskText
   const prompt = scratchWriter
     ? [
         ...(body.includes(SCRATCH_WRITER_GUARD) ? [] : [SCRATCH_WRITER_GUARD]),
         `Your working copy is ${scratch.dir}. Write only inside it, even if this conversation mentioned another path before.`,
-        rewriteCheckoutPaths(body, { root: scratch.root, dir: scratch.dir }),
+        toCopy(body),
       ].join('\n\n')
     : effectiveTask
-  const adapterArgs = { model, prompt, cwd: spawnCwd, mode, title, variant: effectiveVariant, timeoutS: effectiveTimeoutS, sessionId, env, ...(needsBrowser ? { browserTools: true } : {}) }
+  const adapterArgs = { model, prompt, cwd: spawnCwd, mode, title: scratchWriter ? toCopy(title) : title, variant: effectiveVariant, timeoutS: effectiveTimeoutS, sessionId, env, ...(needsBrowser ? { browserTools: true } : {}) }
   const argv = dropScratchOnThrow(() => adapter.buildArgv(adapterArgs))
   // Only opencode (v2) provides stdinFor: its prompt travels on stdin
   // instead of argv (E3/E4). Every other adapter is unaffected -- the
@@ -634,6 +635,7 @@ export function startJob({
   // child into the wrong directory. Set it explicitly for every adapter so
   // it always agrees with the `cwd` passed to spawn below.
   childEnv.PWD = spawnCwd
+  if (scratchWriter) delete childEnv.OLDPWD
 
   if (sandboxProfile === 'compatibility' && !_warnedCompatibility) {
     _warnedCompatibility = true
