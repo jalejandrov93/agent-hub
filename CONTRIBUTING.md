@@ -5,10 +5,9 @@ agents; the notes below are the minimum needed to make a change that fits.
 
 ## Requirements
 
-- **Node.js ≥ 20.19.** Use the same build the runtime uses: the native SQLite
-  binding (`better-sqlite3`) is compiled per Node ABI, so a different major
-  version will make the SQLite-backed tests fail with
-  `compiled against a different Node.js version`. With fnm:
+- **Node.js ≥ 22.12.** The native SQLite binding (`better-sqlite3`) ships
+  prebuilt N-API binaries, so no compiler is needed on the usual platforms. To
+  use the same Node build as the runtime, with fnm:
 
   ```bash
   export PATH="$HOME/.local/share/fnm/aliases/default/bin:$PATH"

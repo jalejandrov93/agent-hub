@@ -34,6 +34,8 @@ function useIsDark(theme: ThemeChoice): boolean {
 
 function useSafeTheme(): ThemeChoice {
   try {
+    // Always called: the catch only covers a missing provider.
+    // oxlint-disable-next-line react/rules-of-hooks
     return useTheme().theme
   } catch {
     return "dark"

@@ -28,7 +28,7 @@ export function ProcessTab({ config }: { config: ConfigResponseT }) {
   const refreshDiscovery = useRefreshDiscoveryMutation()
 
   const resolvedBinsEntries = Object.entries(proc.resolvedBins || {})
-  const unresolved = resolvedBinsEntries.filter(([_, binPath]) => binPath === null)
+  const unresolved = resolvedBinsEntries.filter(([, binPath]) => binPath === null)
 
   const handleRediscover = () => {
     refreshDiscovery.mutate(undefined, {
