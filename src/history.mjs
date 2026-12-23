@@ -186,6 +186,8 @@ export function rescueWriterCopies({ env = process.env, now = Date.now() } = {})
   }
   const rescued = []
   for (const jobId of ids) {
+    // Taking the lock would create the folder of a job that was deleted.
+    if (!fs.existsSync(resultPath(jobId, env))) continue
     try {
       // One process at a time: a second one would read a copy that is being removed.
       if (withJsonLock(path.join(jobDir(jobId, env), 'rescue'), () => rescueCopy(jobId, path.join(scratchRoot, jobId), { env, now }), RESCUE_LOCK)) rescued.push(jobId)
