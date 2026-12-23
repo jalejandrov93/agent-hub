@@ -398,6 +398,35 @@ export function decideProposal(id, status, env = process.env) {
 }
 
 /**
+ * Undo a decision: the proposal waits for an answer again, and the ones its
+ * acceptance replaced (same decision time) are in force again.
+ */
+export function reopenProposal(id, env = process.env) {
+  const { proposalsFile } = paths(env)
+  let reopened
+  updateJsonLocked(
+    proposalsFile,
+    (data) => {
+      const proposal = data.proposals.find((p) => p.id === id)
+      if (!proposal) throw new Error(`proposal not found: ${id}`)
+      if (proposal.status !== 'accepted' && proposal.status !== 'rejected') throw new Error(`invalid reopen, proposal is ${proposal.status}: ${id}`)
+      if (proposal.status === 'accepted') {
+        for (const other of data.proposals) {
+          if (other.status === 'superseded' && other.taskType === proposal.taskType && other.decidedAt === proposal.decidedAt) other.status = 'accepted'
+        }
+      }
+      proposal.status = 'pending'
+      proposal.decidedAt = null
+      reopened = proposal
+      return data
+    },
+    { defaultValue: DEFAULT_PROPOSALS_FILE }
+  )
+  appendEvent({ kind: 'proposal.decided', taskType: reopened.taskType, summary: `reopened ${id}` }, { env })
+  return reopened
+}
+
+/**
  * The accepted chain order for a task type, or null when no chain was passed
  * or no accepted proposal matches this exact chain (by chainHash). Claude
  * steps keep their original indexes; CLI step slots are filled in toOrder

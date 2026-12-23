@@ -16,10 +16,11 @@ import { initDb } from './storage/index.mjs'
 import { runDiscovery, readDiscovery, resolveAgentCli, KNOWN_AGENTS, pruneCacheForMap } from './discovery.mjs'
 import { readOverrides, setOverride, clearOverride, overrideKey } from './overrides.mjs'
 import { DELEGATION_MAP } from './router.mjs'
+import { routesView } from './routes-view.mjs'
 import { defaultPairs, agentsQuotaTool } from './tools/agents.mjs'
 import { runCommand } from './process.mjs'
 import { computeMetrics } from './metrics.mjs'
-import { listProposals, refreshProposals, decideProposal } from './proposals.mjs'
+import { listProposals, refreshProposals, decideProposal, reopenProposal } from './proposals.mjs'
 import { computeModelGaps } from './model-gaps.mjs'
 import { effectiveTier, computeCatalogDrift } from './catalog.mjs'
 import { policyView, setModelDecision, setModelOrder, POLICY_AGENTS } from './model-policy.mjs'
@@ -527,6 +528,13 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
       return
     }
 
+    if (url.pathname === '/api/routes' && req.method === 'GET') {
+      routesView({ env })
+        .then((view) => sendJson(res, 200, view))
+        .catch((error) => sendError(res, domainError(error)))
+      return
+    }
+
     if (url.pathname === '/api/config' && req.method === 'GET') {
       sendJson(res, 200, buildConfig({ env }))
       return
@@ -738,6 +746,7 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
           if (!body.agent || !body.model) throw new Error('overrides require both "agent" and "model"')
           const patch = {}
           if ('hold' in body) patch.hold = Boolean(body.hold)
+          if ('removed' in body) patch.removed = Boolean(body.removed)
           if (body.breakerReset === true) patch.breakerReset = new Date().toISOString()
           const entry = setOverride(overrideKey(body.agent, body.model), patch, env)
           sendJson(res, 200, entry)
@@ -819,7 +828,7 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
       return
     }
 
-    const proposalDecisionMatch = url.pathname.match(/^\/api\/proposals\/([^/]+)\/(accept|reject)$/)
+    const proposalDecisionMatch = url.pathname.match(/^\/api\/proposals\/([^/]+)\/(accept|reject|reopen)$/)
     if (proposalDecisionMatch && req.method === 'POST') {
       let id
       try {
@@ -827,9 +836,9 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
       } catch {
         return sendJson(res, 400, { error: 'invalid URL encoding' })
       }
-      const status = proposalDecisionMatch[2] === 'accept' ? 'accepted' : 'rejected'
+      const decision = proposalDecisionMatch[2]
       try {
-        sendJson(res, 200, decideProposal(id, status, env))
+        sendJson(res, 200, decision === 'reopen' ? reopenProposal(id, env) : decideProposal(id, decision === 'accept' ? 'accepted' : 'rejected', env))
       } catch (error) {
         sendError(res, domainError(error))
       }
@@ -850,7 +859,7 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
       return
     }
 
-    const learningDecisionMatch = url.pathname.match(/^\/api\/learnings\/([^/]+)\/(approve|reject)$/)
+    const learningDecisionMatch = url.pathname.match(/^\/api\/learnings\/([^/]+)\/(approve|reject|reopen)$/)
     if (learningDecisionMatch && req.method === 'POST') {
       let id
       try {
@@ -858,7 +867,7 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
       } catch {
         return sendJson(res, 400, { error: 'invalid URL encoding' })
       }
-      const status = learningDecisionMatch[2] === 'approve' ? 'approved' : 'rejected'
+      const status = { approve: 'approved', reject: 'rejected', reopen: 'pending' }[learningDecisionMatch[2]]
       try {
         sendJson(res, 200, decideLearning(id, status, env))
       } catch (error) {

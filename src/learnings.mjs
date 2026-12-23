@@ -105,7 +105,7 @@ export function proposeLearning(input, env = process.env, { source = 'mcp' } = {
 
 /** Approve or reject a learning. Throws `learning not found: <id>`. */
 export function decideLearning(id, status, env = process.env) {
-  if (status !== 'approved' && status !== 'rejected') throw new Error(`invalid learning status: ${status}`)
+  if (status !== 'approved' && status !== 'rejected' && status !== 'pending') throw new Error(`invalid learning status: ${status}`)
 
   const { learningsFile } = paths(env)
   let result
@@ -115,7 +115,7 @@ export function decideLearning(id, status, env = process.env) {
       const learning = current.learnings.find((l) => l.id === id)
       if (!learning) throw new Error(`learning not found: ${id}`)
       learning.status = status
-      learning.decidedAt = new Date().toISOString()
+      learning.decidedAt = status === 'pending' ? null : new Date().toISOString()
       result = normalizeLearning(learning)
       return current
     },

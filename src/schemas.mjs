@@ -235,6 +235,8 @@ export const JobRecord = z
     updatedAt: z.string(),
     // Only on active jobs in /api/state: last output, null before the first one.
     lastActivityAt: nullableString.optional(),
+    // Longest stretch without output between the first output and the end; absent when it never wrote.
+    longestQuietMs: nullableNumber.optional(),
     taskType: TaskType.nullable().optional(),
     turnDepth: z.number().int().nonnegative().optional(),
     timeoutSource: TimeoutSource.optional(),
@@ -463,6 +465,27 @@ export const ChainStep = z.lazy(() =>
     .passthrough()
 )
 
+/** One step of a task's path as GET /api/routes reports it (src/routes-view.mjs). */
+export const RouteStep = z
+  .object({
+    agent: z.string(),
+    model: z.string(),
+    /** 'now' takes the task, 'next' follows if it fails, 'skipped' cannot run (see reason). */
+    state: z.enum(['now', 'next', 'skipped']),
+    reason: nullableString,
+    /** The models a pool step (`@free`, `@go`) stands for, in the order they are tried. */
+    models: z.array(z.string()).optional(),
+    parallel: z.object({ agent: z.string(), model: z.string(), reason: nullableString }).optional(),
+  })
+  .passthrough()
+
+export const RoutesResponse = z
+  .object({
+    tasks: z.array(z.object({ taskType: TaskType, why: z.string(), steps: z.array(RouteStep) }).passthrough()),
+    removed: z.array(z.object({ agent: z.string(), model: z.string(), tasks: z.array(z.string()) })),
+  })
+  .passthrough()
+
 export const DelegationEntry = z.object({ why: z.string(), chain: z.array(ChainStep) }).passthrough()
 
 export const DiscoveryEntry = z
@@ -488,7 +511,7 @@ export const BreakerState = z
   .passthrough()
 
 export const Override = z
-  .object({ hold: z.boolean().optional(), breakerReset: z.string().optional(), reason: z.string().optional(), setAt: z.string().optional() })
+  .object({ hold: z.boolean().optional(), removed: z.boolean().optional(), breakerReset: z.string().optional(), reason: z.string().optional(), setAt: z.string().optional() })
   .passthrough()
 
 export const ConfigResponse = z

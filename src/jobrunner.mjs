@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { createQuietMeter } from './quiet-meter.mjs'
 import { spawnDetached, runWithTimeout as defaultRunWithTimeout, killProcessGroup, runCommand as defaultRunCommand } from './process.mjs'
 import path from 'node:path'
 import { createJob, updateResult, appendStdout, stdoutPath, responsePath, readResult } from './jobstore.mjs'
@@ -669,16 +670,22 @@ export function startJob({
   // own — with a partial/empty result on stdout — when that fires. The extra
   // grace period lets that graceful, partial-output-preserving exit happen
   // before this hub SIGTERM->SIGKILLs the whole process group.
+  const quiet = createQuietMeter()
+  const onOutput = (chunk) => {
+    quiet.mark()
+    appendStdout(job.jobId, chunk, env)
+  }
   const { exitPromise } = runWithTimeout(child, {
     timeoutMs: (effectiveTimeoutS + KILL_GRACE_S) * 1000,
-    onStdout: (chunk) => appendStdout(job.jobId, chunk, env),
-    onStderr: (chunk) => appendStdout(job.jobId, chunk, env),
+    onStdout: onOutput,
+    onStderr: onOutput,
   })
 
   const done = exitPromise
-    .then(({ code, timedOut }) =>
-      finishJob({ jobId: job.jobId, agent, model, cwd, title, adapter, mode, env, timedOut, exitCode: code, taskType, snapshot, readGuardLevel: readIsolation?.guard ?? 'strict', scratch, scratchSnapshot, takeSnapshotFn, diffSnapshotsFn, formatViolationFn, harness, waitMode, runCommandFn, profile: effectiveProfile, profileStatus: effectiveProfileStatus, recordQuotaExhaustionFn, recordQuotaMarkFn, diffBase, verify: normalizedVerify, runJobVerificationFn, writeCopy, callerSnapshot, finalizeScratchWriteFn })
-    )
+    .then(({ code, timedOut }) => {
+      recordLongestQuiet(job.jobId, quiet, env)
+      return finishJob({ jobId: job.jobId, agent, model, cwd, title, adapter, mode, env, timedOut, exitCode: code, taskType, snapshot, readGuardLevel: readIsolation?.guard ?? 'strict', scratch, scratchSnapshot, takeSnapshotFn, diffSnapshotsFn, formatViolationFn, harness, waitMode, runCommandFn, profile: effectiveProfile, profileStatus: effectiveProfileStatus, recordQuotaExhaustionFn, recordQuotaMarkFn, diffBase, verify: normalizedVerify, runJobVerificationFn, writeCopy, callerSnapshot, finalizeScratchWriteFn })
+    })
     .finally(() => {
       stopHeartbeat(job.jobId)
       active.delete(job.jobId)
@@ -690,6 +697,17 @@ export function startJob({
     })
 
   return { job: readResult(job.jobId, env), done }
+}
+
+/** Informational only: a reading that cannot be saved must not keep the job from finishing. */
+function recordLongestQuiet(jobId, quiet, env) {
+  const longestQuietMs = quiet.longest()
+  if (longestQuietMs === null) return
+  try {
+    updateResult(jobId, { longestQuietMs }, env)
+  } catch {
+    // The job record is gone or locked; finishJob reports that on its own.
+  }
 }
 
 /**

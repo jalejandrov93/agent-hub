@@ -1,0 +1,25 @@
+# Dashboard: new Setup
+
+Objective: ship the approved Setup prototype with real data. Branch `feat/setup-redesign` (stacked on `feat/dashboard-now`). Delivery: ask-on-risk. Tests: `npm test`, `cd dashboard && npx vitest run && npx tsc -b --noEmit`.
+
+## Specs
+
+- S1 — "haz artifact de las opciones de setup tambien para mejorarlas ... que se ven muy simples"; approved with "sii me gusta aprovado". Six pages become four: Routing, Accounts, Approvals, Preferences, as in the prototype. Old addresses lead to the page that took over.
+- S2 — Routing shows what `route()` answers, never a copy of its rules: who takes each task now, what comes next, and why a step is skipped. Turning a model off moves its tasks. A model that is no longer offered can be removed from its tasks, and put back.
+- S3 — Everything shown is real. "Stuck" readings are the longest silence each job had, recorded by the hub from now on; with no readings the page says so.
+- S4 — Decisions on proposals and learnings can be undone.
+- S5 — No action of the old pages is lost: check, test prompt (asks first, spends quota), hold, breaker reset, OpenCode models and order, account mode, Jules accounts, repositories, schedules and sessions, learnings (add, decide, delete), overrides, system facts.
+- S6 — Still but readable under reduced motion; canvases pause when hidden or off screen; usable at 390 px.
+
+## Tasks
+
+- [ ] T1 (S2, S3, S4) — hub: `GET /api/routes`, removed models, pool holds, `longestQuietMs`, reopening decisions. Inline.
+- [ ] T2 (S1, S2, S5) — view model with tests, band, routes, Routing page. Inline.
+- [ ] T3 (S1, S3, S4, S5) — Accounts, Approvals, Preferences; old views removed. Inline.
+- [ ] T4 (S6) — docs, full checks, browser check on real data, install.
+
+## Log
+
+- L1 (2026-12-22) — User: "y haz artifact de las opciones de setup tambien para mejorarlas /superpowers:brainstorming /impeccable  que se ven muy simples"; then "sii me gusta aprovado".
+- Finding: `route("adversarial-review")` answers no model at all today. Its first step (agy claude-sonnet-4-6) is no longer listed, so the whole step is skipped, its parallel Copilot reviewer included. Removing the gone model must leave Copilot as the step.
+- Finding: the old Agents page sent `breakerReset` as a date, but the API only accepts `true`, so "Reset breaker" did nothing.

@@ -13,7 +13,7 @@ import { codexQuotaDecision } from './routing/codex-gate.mjs'
 import { quotaRoutingMode, quotaSkipReason } from './routing/quota-gate.mjs'
 import { resolveAgyProfileSync as defaultResolveAgyProfileSync, getAgysMode } from './providers/agys.mjs'
 import { requirementsFor } from './capabilities.mjs'
-import { expandChain } from './model-policy.mjs'
+import { expandChain, isPoolModel } from './model-policy.mjs'
 
 // T4: the ONLY taskTypes where codex appears (always as a last-resort
 // fallback — see DELEGATION_MAP) and therefore the only ones where the
@@ -160,7 +160,7 @@ function isDiscoveryFresh(entry, ttlMs) {
  * candidate through unless the hold/cache/breaker also say no — discovery
  * alone never hard-filters.
  */
-function evaluateCandidate(candidate, env) {
+export function evaluateCandidate(candidate, env) {
   if (candidate.agent === 'claude') return { usable: true, reason: null } // Claude subagents are never CLI-preflighted
 
   const override = readOverrides(env)[overrideKey(candidate.agent, candidate.model)]
@@ -229,6 +229,57 @@ function readMetricsRows(env, computeFn) {
   return (computeFn ?? computeMetrics)({ env })?.rows ?? []
 }
 
+/** Without the models the user took out of their tasks. A parallel reviewer left alone becomes the step. */
+function withoutRemoved(chain, overrides) {
+  const removed = (step) => overrides[overrideKey(step.agent, step.model)]?.removed === true
+  return chain.flatMap((step) => {
+    const { parallelWith: partner, ...own } = step
+    if (partner && removed(partner)) return removed(own) ? [] : [own]
+    if (removed(own)) return partner ? [partner] : []
+    return [step]
+  })
+}
+
+/**
+ * The chain route() walks for a task type, before any candidate is checked.
+ *
+ * The effective chain is the static DELEGATION_MAP chain plus every
+ * accepted add_candidate proposal appended at the TAIL (never index 0);
+ * the reorder proposal (if any) is then applied on top of THAT chain, so
+ * an accepted addition becomes eligible for promotion once it has metrics.
+ * `steps` is the chain with its pools still named; `chain` has them expanded.
+ */
+export function resolveChain(taskType, env = process.env) {
+  const effective = effectiveChainFor(taskType, DELEGATION_MAP[taskType].chain, env)
+  const applied = acceptedOrderFor(taskType, env, { chain: effective })
+  const overrides = readOverrides(env)
+  const held = (agent, model) => overrides[overrideKey(agent, model)]?.hold === true
+  const declared = withoutRemoved(applied ? applied.chain : effective, overrides)
+  // Pinned ids that vanished from their CLI's live catalog are swapped for
+  // the discovered successor (src/model-successors.mjs) AFTER ordering, so
+  // the substitute takes the vanished candidate's exact slot in the chain.
+  // Pool steps (`@free`/`@go`) are left alone and expanded afterwards, so a
+  // substituted id is still subject to the opencode model policy. A hold on
+  // the pinned id is honored: that candidate is not substituted, so
+  // evaluateCandidate() skips it as `held`.
+  const { chain: steps, substitutions } = substituteChain(declared, {
+    discovery: readDiscovery(env),
+    registry: MODEL_REGISTRY,
+    env,
+    isHeld: held,
+  })
+  const heldPools = steps.filter((step) => isPoolModel(step.model) && held(step.agent, step.model))
+  const { chain, emptyPools } = expandChain(steps.filter((step) => !heldPools.includes(step)), { env })
+  return {
+    declared,
+    steps,
+    chain,
+    emptyPools: [...heldPools.map(({ agent, model }) => ({ agent, model, reason: 'held' })), ...emptyPools],
+    applied,
+    substitutions,
+  }
+}
+
 /**
  * route({taskType}) -> {primary, fallbacks, reason, ranking, ...}. Filters out
  * candidates whose cached preflight is 'unavailable' or whose circuit breaker
@@ -252,28 +303,7 @@ export async function route({
     throw new Error(`unknown task type: "${taskType}". Known types: ${Object.keys(DELEGATION_MAP).join(', ')}`)
   }
 
-  // The effective chain is the static DELEGATION_MAP chain plus every
-  // accepted add_candidate proposal appended at the TAIL (never index 0);
-  // the reorder proposal (if any) is then applied on top of THAT chain, so
-  // an accepted addition becomes eligible for promotion once it has metrics.
-  const effective = effectiveChainFor(taskType, entry.chain, env)
-  const applied = acceptedOrderFor(taskType, env, { chain: effective })
-  const declared = applied ? applied.chain : effective
-  // Pinned ids that vanished from their CLI's live catalog are swapped for
-  // the discovered successor (src/model-successors.mjs) AFTER ordering, so
-  // the substitute takes the vanished candidate's exact slot in the chain.
-  // Pool steps (`@free`/`@go`) are left alone and expanded afterwards, so a
-  // substituted id is still subject to the opencode model policy. A hold on
-  // the pinned id is honored: that candidate is not substituted, so
-  // evaluateCandidate() skips it as `held`.
-  const overrides = readOverrides(env)
-  const { chain: substituted, substitutions } = substituteChain(declared, {
-    discovery: readDiscovery(env),
-    registry: MODEL_REGISTRY,
-    env,
-    isHeld: (agent, model) => overrides[overrideKey(agent, model)]?.hold === true,
-  })
-  const { chain, emptyPools } = expandChain(substituted, { env })
+  const { declared, chain, emptyPools, applied, substitutions } = resolveChain(taskType, env)
   const appliedProposal = applied ? { id: applied.proposalId } : null
 
   const evaluated = chain.map((c) => ({ candidate: c, ...evaluateCandidate(c, env) }))
