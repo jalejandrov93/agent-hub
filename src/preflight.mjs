@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import { paths, PREFLIGHT_TTL_MS, CIRCUIT_BREAKER, resolveTimeoutS } from './config.mjs'
 import { readTail, appendEvent } from './eventlog.mjs'
-import { adapterFor, modelsArgv } from './adapters/index.mjs'
+import { adapterFor } from './adapters/index.mjs'
 import { runCommand } from './process.mjs'
+import { runModelList } from './model-list.mjs'
 import { updateJsonLocked } from './fsutil.mjs'
 import { readDiscovery } from './discovery.mjs'
 import { readOverrides, overrideKey } from './overrides.mjs'
@@ -150,7 +151,7 @@ export async function runPreflight({ agent, model, cwd, env = process.env, comma
   } else if (modelsById) {
     listed = Object.prototype.hasOwnProperty.call(modelsById, model)
   } else {
-    const modelsResult = await commandRunner(adapter.cmd, modelsArgv(agent, model), { cwd, env, timeoutMs: 60_000 })
+    const modelsResult = await runModelList({ agent, model, cwd, env, commandRunner })
     modelsListTimedOut = modelsResult?.timedOut || !modelsResult?.stdout
     const models = adapter.listModels(modelsResult?.stdout ?? '')
     listed = models.some((m) => m.id === model)
@@ -271,7 +272,7 @@ async function resolveModelsById({ agent, pairs, cwd, env, commandRunner, refres
   const adapter = adapterFor(agent)
   const modelsById = {}
 
-  const result = await commandRunner(adapter.cmd, modelsArgv(agent, pairs[0]?.model), { cwd, env, timeoutMs: 60_000 })
+  const result = await runModelList({ agent, model: pairs[0]?.model, cwd, env, commandRunner })
   if (result?.timedOut || !result?.stdout) return null
   for (const m of adapter.listModels(result.stdout)) modelsById[m.id] = m
   return modelsById

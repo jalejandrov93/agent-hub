@@ -171,6 +171,46 @@ test('discoverCli reports a distinct "model list empty" error, not "timed out", 
   assert.doesNotMatch(entry.error, /timed out/)
 })
 
+// opencode answers from a location it has not loaded yet with an empty list,
+// then every known model, then only the ones this account can use.
+function coldOpencodeRunner(sizes) {
+  let call = 0
+  const runner = async (_cmd, args) => {
+    if (args[0] === '--version') return { stdout: 'opencode v2.5.1', stderr: '', code: 0 }
+    const size = sizes[Math.min(call++, sizes.length - 1)]
+    const data = Array.from({ length: size }, (_, i) => ({ id: `m${i}`, providerID: 'opencode-go', name: `M${i}` }))
+    return { stdout: JSON.stringify({ location: { directory: '/repo' }, data }), stderr: '', code: 0 }
+  }
+  runner.listCalls = () => call
+  return runner
+}
+
+test('discoverCli waits for opencode\'s cold catalog to settle instead of storing the empty or unfiltered list', async () => {
+  const home = tmpHome()
+  const binDir = path.join(home, 'bin')
+  fakePathWithBinary(binDir, 'opencode')
+  const { discoverCli } = await fresh(home)
+  const runner = coldOpencodeRunner([0, 5, 2, 2])
+
+  const entry = await discoverCli('opencode', { env: { PATH: binDir }, commandRunner: runner })
+
+  assert.deepEqual(entry.models.map((m) => m.id), ['opencode-go/m0', 'opencode-go/m1'])
+  assert.equal(entry.error, null)
+  assert.equal(runner.listCalls(), 4)
+})
+
+test('discoverCli reports an error when opencode keeps answering with an empty catalog', async () => {
+  const home = tmpHome()
+  const binDir = path.join(home, 'bin')
+  fakePathWithBinary(binDir, 'opencode')
+  const { discoverCli } = await fresh(home)
+
+  const entry = await discoverCli('opencode', { env: { PATH: binDir }, commandRunner: coldOpencodeRunner([0]) })
+
+  assert.deepEqual(entry.models, [])
+  assert.match(entry.error, /model list empty/)
+})
+
 test('runDiscovery writes discovery.json with one row per requested agent and never throws on a partial failure', async () => {
   const home = tmpHome()
   const binDir = path.join(home, 'bin')

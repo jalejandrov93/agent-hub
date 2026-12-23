@@ -575,3 +575,21 @@ test('pingAgent (L3) forwards the child exit code into classifyError so a 130 (S
   assert.equal(entry.status, 'unavailable')
   assert.match(entry.reason, /canceled/)
 })
+
+test('agentsStatus and runPreflight do not call an opencode model unavailable because its catalog was still loading', async () => {
+  for (const viaStatus of [true, false]) {
+    const env = { ...process.env, AGENT_HUB_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-cold-')) }
+    const { agentsStatus, runPreflight } = await import('../src/preflight.mjs?t=' + Date.now() + Math.random())
+    let call = 0
+    const commandRunner = async (_cmd, args) => {
+      if (args[0] === '--version') return { stdout: '2.5.1', stderr: '', code: 0 }
+      const data = call++ === 0 ? [] : [{ id: 'deepseek-v4-pro', providerID: 'deepseek', name: 'n' }]
+      return { stdout: JSON.stringify({ location: { directory: '/tmp' }, data }), stderr: '', code: 0 }
+    }
+    const pair = { agent: 'opencode', model: 'deepseek/deepseek-v4-pro' }
+    const entry = viaStatus
+      ? (await agentsStatus({ agents: [pair], cwd: '/tmp', env, commandRunner, refresh: true }))[0]
+      : await runPreflight({ ...pair, cwd: '/tmp', env, commandRunner, level: 'L1', force: true })
+    assert.equal(entry.status, 'ready', entry.reason)
+  }
+})
