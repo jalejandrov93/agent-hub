@@ -4,7 +4,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readTail, appendEvent } from './eventlog.mjs'
 import { listJobs } from './jobstore.mjs'
-import { getWorkGraph } from './workGraph.mjs'
+import { getWorkGraphAsync } from './workGraph.mjs'
+import { isCurrentJob } from './retention.mjs'
+import { verificationOutcome } from './verify.mjs'
 import { buildExecutionGraph } from './execution-graph.mjs'
 import { readCache, agentsStatus, pingAgent, breakerStatus } from './preflight.mjs'
 import { cancelJob, getJobDiffStats } from './jobrunner.mjs'
@@ -250,8 +252,12 @@ export function isAllowedOrigin(origin) {
 
 let invalidJobsWarned = false
 
-/** State for GET /api/state: agents (from the preflight cache), jobs, and the last 200 events (subagents included). */
-export function buildState({ env = process.env } = {}) {
+/**
+ * State for GET /api/state: agents (from the preflight cache), current jobs
+ * (active, last 24h, or holding unapplied work: see retention.mjs), and the
+ * last 200 events (subagents included).
+ */
+export function buildState({ env = process.env, now = Date.now() } = {}) {
   const discovery = readDiscovery(env)
   const agents = Object.values(readCache(env)).map((a) => {
     const { tier, tierSource, catalogCheckedAt } = effectiveTier({ agent: a.agent, model: a.model, discovery, registry: MODEL_REGISTRY })
@@ -271,7 +277,10 @@ export function buildState({ env = process.env } = {}) {
   const jobs = []
   let dropped = 0
   for (const job of listJobs(env)) {
-    if (JobRecord.safeParse(job).success) jobs.push(job)
+    if (!isCurrentJob(job, now)) continue
+    const outcome = verificationOutcome(job.verification)
+    const row = outcome ? { ...job, verification: { ...job.verification, outcome } } : job
+    if (JobRecord.safeParse(row).success) jobs.push(row)
     else dropped++
   }
   if (dropped > 0 && !invalidJobsWarned) {
@@ -489,11 +498,9 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
     }
 
     if (url.pathname === '/api/work-graph' && req.method === 'GET') {
-      try {
-        sendJson(res, 200, getWorkGraph({ env }))
-      } catch (error) {
-        sendError(res, domainError(error))
-      }
+      getWorkGraphAsync({ env })
+        .then((graph) => sendJson(res, 200, graph))
+        .catch((error) => sendError(res, domainError(error)))
       return
     }
 

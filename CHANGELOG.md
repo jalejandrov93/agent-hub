@@ -25,9 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   point at the copy.
 - A write that succeeds without applying anything now carries a warning, and
   `job_status`/`job_wait`/`job_result` return `noChanges`.
+- `GET /api/work-graph` ran thousands of synchronous git calls and froze the
+  dashboard server; it now runs in a worker thread and is no longer polled.
+- `GET /api/state` returned every job ever run (10.9 MB with 3,500 jobs). It now
+  returns active jobs, the last 24 hours, and jobs holding an unapplied patch.
 
 ### Added
 
+- `verification.outcome` (`passed`, `failed`, `could_not_check`), a warning when
+  a finished job's checks failed or could not run, and `checks*` fields in
+  `agents_metrics`. Routing does not read them.
 - Scoped writers (`mode:'write'` + `writeScope`) get a hub-prepended guard
   against `git reset`/`checkout --`/`restore`/`stash` in the scratch copy.
 - `route()` marks host-run candidates (`agent:'claude'`) with `runsOn:'host'`.
