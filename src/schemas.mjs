@@ -231,6 +231,8 @@ export const JobRecord = z
     costUsd: nullableNumber,
     pid: nullableNumber,
     pgid: nullableNumber,
+    // The processes behind a running job, see adopt.mjs.
+    owner: z.record(z.string(), z.unknown()).optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
     // Only on active jobs in /api/state: last output, null before the first one.

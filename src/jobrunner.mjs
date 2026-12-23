@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import { createQuietMeter } from './quiet-meter.mjs'
+import { identify } from './process-identity.mjs'
 import { spawnDetached, runWithTimeout as defaultRunWithTimeout, killProcessGroup, runCommand as defaultRunCommand } from './process.mjs'
 import path from 'node:path'
 import { createJob, updateResult, appendStdout, stdoutPath, responsePath, readResult } from './jobstore.mjs'
 import { appendEvent } from './eventlog.mjs'
 import { adapterFor as defaultAdapterFor } from './adapters/index.mjs'
-import { checkWriteAllowed, acquireWriteLock, releaseWriteLock, heartbeatWriteLock, LEASE_TTL_MS_DEFAULT, adoptWriteLock } from './worktree.mjs'
+import { checkWriteAllowed, acquireWriteLock, releaseWriteLock, heartbeatWriteLock, recordLockWriter, LEASE_TTL_MS_DEFAULT, adoptWriteLock } from './worktree.mjs'
 import { resolveVariant, KILL_GRACE_S, SANDBOX } from './config.mjs'
 import { resolveSandboxProfile, filterEnv, sandboxTelemetry } from './sandbox.mjs'
 import { resolveEffectiveTimeoutS as defaultResolveEffectiveTimeoutS } from './timeouts.mjs'
@@ -135,7 +136,7 @@ function noChangesWarning(callerDiff) {
 }
 
 /** Append (never replace) a human-readable warning on the job record. */
-function appendWarning(jobId, warning, env) {
+export function appendWarning(jobId, warning, env) {
   updateResult(jobId, (current) => ({ warnings: [...(current.warnings ?? []), warning] }), env)
 }
 
@@ -656,25 +657,40 @@ export function startJob({
 
   const resolved = dropScratchOnThrow(() => resolveAgyCommand({ profile: effectiveProfile, agyCmd: adapter.cmd, agyArgv: argv }))
 
+  // The agent writes straight to the log file, not through this process, so it
+  // keeps working and its output is kept when this process ends (see adopt.mjs).
+  const logFd = dropScratchOnThrow(() => fs.openSync(stdoutPath(job.jobId, env), 'a'))
   let child
   try {
-    child = spawn(resolved.cmd, resolved.args, { cwd: spawnCwd, env: childEnv, stdin })
+    child = spawn(resolved.cmd, resolved.args, { cwd: spawnCwd, env: childEnv, stdin, stdio: [typeof stdin === 'string' ? 'pipe' : 'ignore', logFd, logFd] })
   } catch (error) {
     updateResult(job.jobId, { status: 'failed', errorKind: 'crash', error: String(error?.message ?? error) }, env)
     appendEvent({ kind: 'job.failed', agent, model, cwd, title, jobId: job.jobId, errorKind: 'crash', taskType, summary: String(error?.message ?? error), harness: harness ?? null, waitMode: waitMode ?? null, profile: effectiveProfile, profileStatus: effectiveProfileStatus }, { env })
     if (mode === 'write' && !scratchWriter) releaseWriteLock({ cwd, token: leaseToken, jobId: job.jobId, env })
     if (scratch) removeScratchCopyFn({ root: scratch.root, dir: scratch.dir })
     return { job: readResult(job.jobId, env), done: Promise.resolve() }
+  } finally {
+    fs.closeSync(logFd)
   }
 
-  updateResult(job.jobId, { status: 'running', pid: child.pid, pgid: child.pid }, env)
+  const owner = {
+    hub: identify(process.pid),
+    agent: identify(child.pid ?? 0),
+    at: new Date().toISOString(),
+    ...(scratch ? { scratch: { dir: scratch.dir, root: scratch.root } } : {}),
+  }
+  updateResult(job.jobId, { status: 'running', pid: child.pid, pgid: child.pid, owner }, env)
   const sandbox = sandboxTelemetry(childEnv, process.env, sandboxProfile)
   appendEvent({ kind: 'job.started', agent, model, cwd, title, jobId: job.jobId, taskType, sandbox, harness: harness ?? null, waitMode: waitMode ?? null, profile: effectiveProfile, profileStatus: effectiveProfileStatus }, { env })
   // adapter/runCommandFn are stashed so cancelJob can reach them: a user
   // cancel kills the same process group a timeout does, and must interrupt
   // the server-side session just as the timeout path does.
   active.set(job.jobId, { pgid: child.pid, leaseToken, adapter, runCommandFn, profile: effectiveProfile })
-  if (mode === 'write' && !scratchWriter) startHeartbeat({ jobId: job.jobId, cwd, token: leaseToken, ttlMs: leaseTtlMs, env })
+  if (mode === 'write' && !scratchWriter) {
+    // Keeps the folder locked while the agent runs, even without this process.
+    recordLockWriter({ cwd, token: leaseToken, writer: owner.agent, env })
+    startHeartbeat({ jobId: job.jobId, cwd, token: leaseToken, ttlMs: leaseTtlMs, env })
+  }
 
   // Hard-kill at timeoutS + KILL_GRACE_S, not at timeoutS itself: agy is
   // given --print-timeout <timeoutS>s (see buildArgv above) and exits on its
@@ -686,6 +702,15 @@ export function startJob({
     quiet.mark()
     appendStdout(job.jobId, chunk, env)
   }
+  let logSize = 0
+  const markGrowth = () => {
+    const log = optional(() => fs.statSync(stdoutPath(job.jobId, env)))
+    if (!log || log.size <= logSize) return
+    quiet.mark(log.mtimeMs)
+    logSize = log.size
+  }
+  const growthTimer = child.stdout ? null : setInterval(markGrowth, 100)
+  growthTimer?.unref()
   const { exitPromise } = runWithTimeout(child, {
     timeoutMs: (effectiveTimeoutS + KILL_GRACE_S) * 1000,
     onStdout: onOutput,
@@ -694,10 +719,12 @@ export function startJob({
 
   const done = exitPromise
     .then(({ code, timedOut }) => {
+      if (growthTimer) markGrowth()
       recordLongestQuiet(job.jobId, quiet, env)
       return finishJob({ jobId: job.jobId, agent, model, cwd, title, adapter, mode, env, timedOut, exitCode: code, taskType, snapshot, readGuardLevel: readIsolation?.guard ?? 'strict', scratch, scratchSnapshot, takeSnapshotFn, diffSnapshotsFn, formatViolationFn, harness, waitMode, runCommandFn, profile: effectiveProfile, profileStatus: effectiveProfileStatus, recordQuotaExhaustionFn, recordQuotaMarkFn, diffBase, verify: normalizedVerify, runJobVerificationFn, writeCopy, callerSnapshot, finalizeScratchWriteFn })
     })
     .finally(() => {
+      if (growthTimer) clearInterval(growthTimer)
       stopHeartbeat(job.jobId)
       active.delete(job.jobId)
       // Token-guarded: if this job's lease already expired and was reclaimed
@@ -867,7 +894,7 @@ export async function getJobDiffStats({
   return diffStats
 }
 
-async function finishJob({
+export async function finishJob({
   jobId,
   agent,
   model,

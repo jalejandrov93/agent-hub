@@ -29,6 +29,7 @@ import { jobResultTool } from './tools/jobs.mjs'
 import { JobRecord } from './schemas.mjs'
 import { listMcpTools } from './index.mjs'
 import { startScheduler, runScheduleNow } from './scheduler.mjs'
+import { watchAbandonedJobs } from './adopt.mjs'
 import { createAccount, updateAccount, deleteAccount, setPolicy, listAccounts } from './accounts.mjs'
 import { refreshSources, readSourcesCache, normalizedSources } from './cloud/sources.mjs'
 import { createSchedule, updateSchedule, deleteSchedule } from './schedules.mjs'
@@ -1249,7 +1250,11 @@ export function startDashboard({ port = 7777, env = process.env } = {}) {
   // process that dies with the Claude session. AGENT_HUB_SCHEDULER=0 disables
   // it (tests, or a machine where another instance already owns the schedules).
   const scheduler = env.AGENT_HUB_SCHEDULER === '0' ? null : startScheduler({ env })
-  server.on('close', () => scheduler?.stop())
+  const abandoned = env.AGENT_HUB_SCHEDULER === '0' ? null : watchAbandonedJobs({ env })
+  server.on('close', () => {
+    scheduler?.stop()
+    abandoned?.stop()
+  })
 
   server.listen(port, '127.0.0.1', () => {
     console.error(`[agent-hub] dashboard listening on http://127.0.0.1:${port}`)

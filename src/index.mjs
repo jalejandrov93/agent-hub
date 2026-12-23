@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { paths } from './config.mjs'
 import { initDb } from './storage/index.mjs'
 import { rescueWriterCopies } from './history.mjs'
+import { watchAbandonedJobs } from './adopt.mjs'
 import { reconcileOrphans, listJobs, readResult, responsePath } from './jobstore.mjs'
 import { agentsStatusTool, routeTool, knownTaskTypes } from './tools/agents.mjs'
 import { delegateTool, jobWaitTool, jobStatusTool, jobResultTool, jobCancelTool, jobReplyTool } from './tools/jobs.mjs'
@@ -1462,6 +1463,7 @@ async function main() {
   }
 
   const changed = reconcileOrphans()
+  watchAbandonedJobs()
   rescueWriterCopies()
   if (changed.length > 0) log(`reconciled ${changed.length} orphaned job(s) on startup: ${changed.join(', ')}`)
 

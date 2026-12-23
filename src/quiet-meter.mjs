@@ -5,8 +5,7 @@
 export function createQuietMeter(now = Date.now) {
   let last = null
   let longest = 0
-  const mark = () => {
-    const at = now()
+  const mark = (at = now()) => {
     if (last !== null) longest = Math.max(longest, at - last)
     last = at
   }

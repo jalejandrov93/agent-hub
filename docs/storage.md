@@ -62,6 +62,22 @@ last 7 days. The command removes nothing.
 
 Sizes count files that worktrees share, such as pnpm packages, in each worktree.
 
+## Jobs whose session was closed
+
+An agent writes its output straight to `runs/<jobId>/stdout.log`, so it keeps
+working when the hub process that started it ends. The record's `owner` says
+which hub and which agent process are behind a running job. The dashboard
+service and every MCP server look every 30 seconds for jobs whose hub is gone:
+
+- The agent ended: the job is finished as usual, checks and patch included.
+- The agent is still running: it is left alone until its timeout, then stopped.
+- The log has no end of run: the job fails as `orphaned`. What the agent said is
+  kept, and a scoped writer's changes are saved as `scope.patch`, not applied.
+
+The folder stays locked while such an agent writes in it. A read job that ran in
+the caller's tree gets a warning, because its changes to files were not checked.
+Turning the computer off still ends the agents.
+
 ## Who asked for a job
 
 Besides `repo` (the project the job runs in), `result.json` records its
