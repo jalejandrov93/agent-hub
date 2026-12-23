@@ -300,6 +300,7 @@ export const JobRecord = z
     // discarded as out of scope, the saved in-scope patch, and on a failure
     // the paths left unapplied (conflictPaths on apply_conflict).
     writeScope: z.array(z.string()).optional(),
+    scratchBase: z.string().optional(),
     scratchWrite: z
       .object({
         base: z.string(),

@@ -31,6 +31,10 @@ export function paths(env = process.env) {
     home,
     dbFile: path.join(home, 'agent-hub.db'),
     eventsFile: path.join(home, 'events.jsonl'),
+    // The day before, see rotateEvents() in history.mjs.
+    previousEventsFile: path.join(home, 'events.previous.jsonl'),
+    // One line per deleted job, for metrics. See history.mjs.
+    historyFile: path.join(home, 'history.jsonl'),
     preflightCacheFile: path.join(home, 'preflight-cache.json'),
     discoveryFile: path.join(home, 'discovery.json'),
     overridesFile: path.join(home, 'overrides.json'),

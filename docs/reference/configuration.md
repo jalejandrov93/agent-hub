@@ -26,6 +26,7 @@
 | `AGENT_HUB_QUOTA_MIN_REMAINING` | Remaining fraction (0..1) below which a quota window counts as used up under `skip` (default `0.05`). |
 | `AGENT_HUB_QUOTA_REFRESH_S` | Seconds between the dashboard service's quota refreshes under `skip`, which clear exhaustion marks once quota is back (default `300`, `0` disables). |
 | `AGENT_HUB_CODEX_IGNORE_USER_CONFIG` | `1` passes `--ignore-user-config` to Codex CLI invocations to ignore user-level configuration files. |
+| `AGENT_HUB_HISTORY_PURGE` | `on` makes the dashboard service delete finished jobs older than a day, every hour, except those that may hold unsaved work (see [storage](../storage.md#one-day-of-history)). Default off. |
 | `AGENT_HUB_SCHEDULER` | `0` disables recurring Jules schedule evaluation in the dashboard service. |
 | `AGENT_HUB_DB_INIT_RETRIES` | Number of retry attempts when initializing the SQLite database under file-lock contention (default 10). |
 | `AGENT_HUB_POST_EDIT_CHECK` | Read by `skills/multi-agent-orchestrator/scripts/agy-run.sh`: printed as the reminder command to run after a `--write` run, so it names your project's actual type-check/lint/test command instead of a placeholder. |

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dispatch: agent-hub <mcp|hook|dashboard|watch|preflight|agys|selftest> [...args]
+// Dispatch: agent-hub <mcp|hook|dashboard|watch|preflight|agys|history|selftest> [...args]
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -44,6 +44,11 @@ async function run() {
       process.exitCode = await runAgysCli(rest)
       break
     }
+    case 'history': {
+      const { runHistoryCli } = await import(path.join(SRC, 'history-cli.mjs'))
+      process.exitCode = await runHistoryCli(rest)
+      break
+    }
     case 'selftest': {
       process.argv = [process.argv[0], process.argv[1], '--selftest']
       const { main } = await import(path.join(SRC, 'index.mjs'))
@@ -51,7 +56,7 @@ async function run() {
       break
     }
     default: {
-      console.error(`agent-hub: unknown subcommand "${sub}". Use one of: mcp, hook, dashboard, watch, preflight, agys, selftest.`)
+      console.error(`agent-hub: unknown subcommand "${sub}". Use one of: mcp, hook, dashboard, watch, preflight, agys, history, selftest.`)
       process.exitCode = 1
     }
   }

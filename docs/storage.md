@@ -22,6 +22,34 @@ The read path is configurable via `AGENT_HUB_STORE`: `json` (default; reads
 If `better-sqlite3` is unavailable, storage falls back to `storage.json` under
 `AGENT_HUB_HOME` with a one-time warning.
 
+## One day of history
+
+`agent-hub history` lists what a purge would delete and keep, and changes
+nothing. `agent-hub history purge --yes` deletes it. With
+`AGENT_HUB_HISTORY_PURGE=on`, the dashboard service does it every hour.
+
+A finished job older than 24 hours is deleted (its `runs/` folder and database
+rows) unless:
+
+| It stays because | Why |
+|---|---|
+| Unapplied patch | It may be the only copy of the changes. |
+| Unsaved copy | A scoped writer's scratch copy still exists. |
+| Open cloud session | Jules has not finished, or its state is unknown. |
+| Open assignment or workflow | Something can still continue from it. |
+| Earlier turn of a kept job | A reply resumes the turn before it. |
+
+Branches, worktrees and your own files are never touched. Each deleted job
+leaves one line in `history.jsonl` (agent, model, times, outcome, folder and
+branch), so metrics, adaptive timeouts and routing keep their numbers. That file
+holds the last 20,000 jobs.
+
+`events.jsonl` starts again once it is a day old; the previous day stays in
+`events.previous.jsonl`.
+
+If the hub dies while a scoped writer runs, the changes in its scratch copy are
+saved as the job's `scope.patch` before the copy is removed.
+
 ## Who asked for a job
 
 Besides `repo` (the project the job runs in), `result.json` records its

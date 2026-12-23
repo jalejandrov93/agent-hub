@@ -105,7 +105,7 @@ export function createScratchCopy({ cwd, id = crypto.randomUUID(), env = process
 
   const scratchRoot = path.join(paths(env).home, 'scratch')
   const dir = path.join(scratchRoot, id)
-  sweepStaleScratch(scratchRoot)
+  sweepStaleScratch(scratchRoot, env)
   try {
     fs.mkdirSync(scratchRoot, { recursive: true })
     gitIn(scratchRoot, ['clone', '--shared', '--no-checkout', '--quiet', '--', root, dir], exec)
@@ -154,9 +154,11 @@ export function removeScratchCopy({ dir }) {
 }
 
 /**
- * Best-effort removal of scratch copies left behind by a crashed hub.
+ * Best-effort removal of scratch copies left behind by a crashed hub. A
+ * writer's copy whose changes were not saved stays for rescueWriterCopies()
+ * in history.mjs.
  */
-function sweepStaleScratch(scratchRoot, now = Date.now()) {
+function sweepStaleScratch(scratchRoot, env, now = Date.now()) {
   let names
   try {
     names = fs.readdirSync(scratchRoot)
@@ -166,11 +168,16 @@ function sweepStaleScratch(scratchRoot, now = Date.now()) {
   for (const name of names) {
     const dir = path.join(scratchRoot, name)
     try {
-      if (now - fs.statSync(dir).mtimeMs > STALE_SCRATCH_MS) fs.rmSync(dir, { recursive: true, force: true })
+      if (now - fs.statSync(dir).mtimeMs > STALE_SCRATCH_MS && !holdsUnsavedWrite(name, env)) fs.rmSync(dir, { recursive: true, force: true })
     } catch {
       // best-effort
     }
   }
+}
+
+function holdsUnsavedWrite(jobId, env) {
+  const job = readJsonSafe(path.join(paths(env).runsDir, jobId, 'result.json'), null)
+  return job?.mode === 'write' && Boolean(job.scratchBase) && !job.scratchWrite
 }
 
 function firstLine(error) {

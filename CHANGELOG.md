@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `agent-hub history`: what a purge of jobs older than a day would delete and
+  keep. `purge --yes` deletes it, and `AGENT_HUB_HISTORY_PURGE=on` does it every
+  hour. Off by default. See [docs/storage.md](docs/storage.md#one-day-of-history).
+- The changes of a scoped writer whose hub died are saved as a patch.
 - Each job records who asked for it: `dispatcherRoot` (git root of the MCP
   server's cwd, else the cwd) and, when the harness exposes it,
   `harnessSessionId`.

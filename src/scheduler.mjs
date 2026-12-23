@@ -1,6 +1,7 @@
 import { startRemoteJob as defaultStartRemoteJob } from './cloud/runner.mjs'
 import { readResult as defaultReadResult } from './jobstore.mjs'
 import { computeNextRunAt, dueSchedules, listSchedules, updateSchedule } from './schedules.mjs'
+import { historyPurgeEnabled, purgeHistory, rotateEvents } from './history.mjs'
 import { quotaRefreshMs, quotaRoutingMode, refreshQuota } from './routing/quota-gate.mjs'
 
 /**
@@ -14,6 +15,10 @@ import { quotaRefreshMs, quotaRoutingMode, refreshQuota } from './routing/quota-
  * updateScheduleFn, readResultFn, logFn) so the tests drive `tick` directly
  * with a fake clock and a fake starter — no timers, no network.
  */
+
+const HISTORY_INTERVAL_MS = 60 * 60 * 1000
+// Enough for a busy hour, small enough not to keep the disk busy.
+const HISTORY_BATCH = 500
 
 const defaultLog = (...args) => console.error(...args)
 
@@ -151,7 +156,8 @@ export async function runScheduleNow(
  * Start the interval loop. Returns { stop() }. The timer is unref()ed so it
  * can never be the reason the process stays alive on its own. With
  * AGENT_HUB_QUOTA_ROUTING=skip, a second timer refreshes quota and clears
- * exhaustion marks every AGENT_HUB_QUOTA_REFRESH_S (0 disables it).
+ * exhaustion marks every AGENT_HUB_QUOTA_REFRESH_S (0 disables it). With
+ * AGENT_HUB_HISTORY_PURGE=on, a third one deletes old history every hour.
  */
 export function startScheduler({
   env = process.env,
@@ -163,6 +169,8 @@ export function startScheduler({
   readResultFn = defaultReadResult,
   logFn = defaultLog,
   refreshQuotaFn = refreshQuota,
+  purgeHistoryFn = purgeHistory,
+  historyMs = HISTORY_INTERVAL_MS,
 } = {}) {
   const timer = setInterval(() => {
     tick({ env, startJobFn, nowFn, listSchedulesFn, updateScheduleFn, readResultFn, logFn }).catch((error) => {
@@ -179,10 +187,24 @@ export function startScheduler({
     : null
   quotaTimer?.unref?.()
 
+  const historyTimer = historyPurgeEnabled(env)
+    ? setInterval(async () => {
+        try {
+          rotateEvents({ env })
+          const { removed, failed } = await purgeHistoryFn({ env, limit: HISTORY_BATCH })
+          if (removed || failed.length) logFn(`[agent-hub] history: deleted ${removed} job(s), ${failed.length} failed`)
+        } catch (error) {
+          logFn(`[agent-hub] history purge failed: ${message(error)}`)
+        }
+      }, historyMs)
+    : null
+  historyTimer?.unref?.()
+
   return {
     stop() {
       clearInterval(timer)
       if (quotaTimer) clearInterval(quotaTimer)
+      if (historyTimer) clearInterval(historyTimer)
     },
   }
 }

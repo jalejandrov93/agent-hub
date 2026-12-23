@@ -11,10 +11,15 @@ import crypto from 'node:crypto'
  * orphaned temp file behind, never a corrupted target.
  */
 export function writeJsonAtomic(file, data) {
+  writeTextAtomic(file, JSON.stringify(data, null, 2))
+}
+
+/** writeJsonAtomic for text that is already serialized. */
+export function writeTextAtomic(file, text) {
   const dir = path.dirname(file)
   fs.mkdirSync(dir, { recursive: true })
   const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`)
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8')
+  fs.writeFileSync(tmp, text, 'utf8')
   fs.renameSync(tmp, file)
 }
 
