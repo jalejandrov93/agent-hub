@@ -15,6 +15,7 @@ import {
   upsertWorkflow,
   getWorkflow,
   upsertWorkflowNode,
+  insertWorkflowNode,
   getWorkflowNode,
   listWorkflowNodes,
   claimWorkflowNode,
@@ -1225,7 +1226,7 @@ export async function runWorkflow({
       })
     } else {
       const now = new Date().toISOString()
-      upsertWorkflowNode(dbCtx, { workflow_id: workflow.id, step_id: node.id, status: NODE_STATUS.PENDING, attempt: 0, updated_at: now })
+      insertWorkflowNode(dbCtx, { workflow_id: workflow.id, step_id: node.id, status: NODE_STATUS.PENDING, attempt: 0, updated_at: now })
       nodeStates.set(node.id, {
         status: NODE_STATUS.PENDING,
         attempt: 0,
