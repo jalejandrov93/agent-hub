@@ -120,9 +120,13 @@ test('a crashed writer copy is saved as a patch before anything removes it', () 
     fs.writeFileSync(path.join(copy.dir, 'a.txt'), 'two\n')
     fs.utimesSync(copy.dir, new Date(0), new Date(0))
 
-    // Making another copy sweeps old ones: this one must survive it.
+    // Making another copy sweeps old ones: only this one must survive it.
+    const read = job(env, 'crashed reader', 30, { status: 'failed', errorKind: 'orphaned' })
+    const readCopy = createScratchCopy({ cwd: repo, id: read, env })
+    fs.utimesSync(readCopy.dir, new Date(0), new Date(0))
     createScratchCopy({ cwd: repo, id: 'other', env })
     assert.equal(fs.existsSync(copy.dir), true)
+    assert.equal(fs.existsSync(readCopy.dir), false)
 
     // Just ended: the hub that ran it may still be saving the changes itself.
     const ended = readResult(id, env).updatedAt

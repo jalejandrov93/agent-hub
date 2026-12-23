@@ -3,6 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { paths, readguardStrict } from './config.mjs'
+import { readJsonSafe } from './fsutil.mjs'
 
 // same-tree-fanout (S1, S2): how a read-mode job is isolated from the
 // caller's working tree. Callers (Claude Code) fan out read jobs in their own
