@@ -119,6 +119,15 @@ test('undoing several accepted proposals one by one walks back through each of t
   })
 })
 
+test('reopening restores a proposal replaced before the hub recorded which one replaced it', async () => {
+  await withHub(async ({ write, call }) => {
+    const p = (id, status, taskType, decidedAt) => ({ id, taskType, chainHash: 'x', kind: 'reorder', fromOrder: [], toOrder: [], evidence: {}, reason: 'r', status, createdAt: NOW, decidedAt })
+    write('proposals.json', { version: 1, proposals: [p('replaced', 'superseded', 'triage', NOW), p('earlier', 'superseded', 'triage', '2026-01-01T00:00:00.000Z'), p('other', 'superseded', 'recon', NOW), p('current', 'accepted', 'triage', NOW)] })
+    await call('/api/proposals/current/reopen', 'POST')
+    assert.deepEqual((await call('/api/proposals')).body.proposals.map((x) => x.status), ['accepted', 'superseded', 'superseded', 'pending'])
+  })
+})
+
 test('a model that fills two places of a chain is one step', async () => {
   await withHub(async ({ write, task }) => {
     const add = { agent: 'agy', model: 'claude-sonnet-5-0', mode: 'read' }

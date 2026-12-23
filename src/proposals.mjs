@@ -413,7 +413,10 @@ export function reopenProposal(id, env = process.env) {
       if (proposal.status !== 'accepted' && proposal.status !== 'rejected') throw new Error(`invalid reopen, proposal is ${proposal.status}: ${id}`)
       if (proposal.status === 'accepted') {
         for (const other of data.proposals) {
-          if (other.status !== 'superseded' || other.supersededBy !== id) continue
+          if (other.status !== 'superseded' || other.taskType !== proposal.taskType) continue
+          // Records replaced before supersededBy existed are linked by their shared decision time.
+          const replacedByThis = other.supersededBy ? other.supersededBy === id : other.decidedAt === proposal.decidedAt
+          if (!replacedByThis) continue
           other.status = 'accepted'
           delete other.supersededBy
         }
