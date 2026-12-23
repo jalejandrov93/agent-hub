@@ -12,7 +12,9 @@ const key = (c) => `${c.agent}:${c.model}`
  */
 async function pathOf(taskType, { env, metrics }) {
   const answer = await route({ taskType, env, _computeMetrics: () => metrics })
-  const { steps, chain } = resolveChain(taskType, env)
+  const { steps: resolved, chain } = resolveChain(taskType, env)
+  // A successor can land in a chain that already has it: trying it twice is still one step.
+  const steps = resolved.filter((step, i) => resolved.findIndex((s) => key(s) === key(step)) === i)
   const order = [answer.primary, ...answer.fallbacks].filter(Boolean).map(key)
   const reasons = new Map(answer.skipped.map((s) => [key(s), s.reason]))
 

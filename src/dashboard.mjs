@@ -1195,6 +1195,8 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
     stream.on('data', (chunk) => {
       buf += chunk
     })
+    // The log can go away between the size check and this read; the next event reads it again.
+    stream.on('error', () => {})
     stream.on('end', () => {
       offset = stat.size
       for (const line of buf.split('\n')) {

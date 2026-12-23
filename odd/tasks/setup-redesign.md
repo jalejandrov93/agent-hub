@@ -16,7 +16,7 @@ Objective: ship the approved Setup prototype with real data. Branch `feat/setup-
 - [x] T1 (S2, S3, S4) — hub: `GET /api/routes`, removed models, pool holds, `longestQuietMs`, reopening decisions. Inline. Commits fa1156c, df65ba8.
 - [x] T2 (S1, S2, S5) — view model with tests, band, routes, Routing page. Inline. Commit b2cc63c.
 - [x] T3 (S1, S3, S4, S5) — Accounts, Approvals, Preferences; old views removed. Inline. Commit b2cc63c.
-- [ ] T4 (S6) — docs, full checks, browser check on real data, install.
+- [x] T4 (S6) — docs, full checks, browser check on real data, install.
 
 ## Log
 
@@ -28,3 +28,4 @@ Objective: ship the approved Setup prototype with real data. Branch `feat/setup-
 - 2026-12-22 — Found while testing: Undo was lost when the answered card unmounted before the save finished (mutate callbacks do not run then); the cards now await the promise.
 - 2026-12-22 — Risk: item 3 (router chain resolution and readTail are used by every delegation). Independent verifier launched; route() compared with the base commit.
 - 2026-12-22 — route() vs base on a copy of the real state: 48 cases (12 tasks; nothing changed, a model held, Copilot held, a model removed), 47 identical, the other is the new removal.
+- 2026-12-22 — Verifier: route(), readTail, quiet meter and guards pass (1800 comparisons, 0 differences). Two defects fixed with tests: undoing several accepted proposals in a row, and a model shown twice when a successor was already in the chain. A third, older one found by a flaky run: the dashboard crashed if events.jsonl disappeared between its size check and the read. Suite 1986 pass, the same 2 known failures.

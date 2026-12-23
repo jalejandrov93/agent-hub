@@ -634,6 +634,8 @@ export const Proposal = z
     status: ProposalStatus,
     createdAt: z.string(),
     decidedAt: z.string().nullable(),
+    // Only on a superseded proposal: the accepted one that replaced it, so undoing that one restores this.
+    supersededBy: z.string().optional(),
   })
   .passthrough()
 

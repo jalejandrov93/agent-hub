@@ -1,10 +1,11 @@
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { createServer } from '../src/dashboard.mjs'
-import { route } from '../src/router.mjs'
+import { chainHash } from '../src/proposals.mjs'
+import { DELEGATION_MAP, route } from '../src/router.mjs'
 
 // setup-redesign T1: what the Setup pages read and change. The routes view
 // must say what route() says, so every rule is checked on both.
@@ -101,5 +102,53 @@ test('reopening a learning makes it pending again', async () => {
     const res = await call(`/api/learnings/${body.id}/reopen`, 'POST')
     assert.equal(res.body.status, 'pending')
     assert.equal(res.body.decidedAt, null)
+  })
+})
+
+test('undoing several accepted proposals one by one walks back through each of them', async () => {
+  await withHub(async ({ write, call }) => {
+    const p = (id, status) => ({ id, taskType: 'triage', chainHash: 'x', kind: 'reorder', fromOrder: [], toOrder: [], evidence: {}, reason: 'r', status, createdAt: NOW, decidedAt: null })
+    write('proposals.json', { version: 1, proposals: [p('first', 'accepted'), p('second', 'pending'), p('third', 'pending')] })
+    const now = async () => (await call('/api/proposals')).body.proposals.map((x) => x.status)
+    await call('/api/proposals/second/accept', 'POST')
+    await call('/api/proposals/third/accept', 'POST')
+    await call('/api/proposals/third/reopen', 'POST')
+    assert.deepEqual(await now(), ['superseded', 'accepted', 'pending'])
+    await call('/api/proposals/second/reopen', 'POST')
+    assert.deepEqual(await now(), ['accepted', 'pending', 'pending'])
+  })
+})
+
+test('a model that fills two places of a chain is one step', async () => {
+  await withHub(async ({ write, task }) => {
+    const add = { agent: 'agy', model: 'claude-sonnet-5-0', mode: 'read' }
+    write('discovery.json', { agy: { checkedAt: NOW, error: null, models: [{ id: 'claude-sonnet-5-0' }, { id: 'claude-opus-4-6-thinking' }] } })
+    write('proposals.json', { version: 1, proposals: [{ id: 'a', taskType: 'adversarial-review', chainHash: chainHash(DELEGATION_MAP['adversarial-review'].chain), kind: 'add_candidate', addCandidate: add, fromOrder: [], toOrder: [], evidence: {}, reason: 'r', status: 'accepted', createdAt: NOW, decidedAt: NOW }] })
+    write('preflight-cache.json', {})
+    assert.deepEqual(brief(await task('adversarial-review')), ['agy:claude-sonnet-5-0 now', 'agy:claude-opus-4-6-thinking next'])
+  })
+})
+
+test('the event log disappearing just before it is read does not take the dashboard down', async () => {
+  await withHub(async ({ home, write, call }) => {
+    const log = path.join(home, 'events.jsonl')
+    const { statSync } = fs
+    let reads = 0
+    // The log is there when its size is checked and gone when it is opened.
+    const stat = mock.method(fs, 'statSync', (file, ...rest) => (file === log ? (reads++, { size: 10 }) : statSync(file, ...rest)))
+    const crashes = []
+    const crash = (error) => crashes.push(error.message)
+    process.on('uncaughtException', crash)
+    try {
+      write('events.jsonl', {})
+      fs.rmSync(log)
+      while (!reads) await new Promise((resolve) => setTimeout(resolve, 10))
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      assert.deepEqual(crashes, [])
+      assert.equal((await call('/api/learnings')).status, 200)
+    } finally {
+      stat.mock.restore()
+      process.off('uncaughtException', crash)
+    }
   })
 })
