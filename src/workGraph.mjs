@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { Worker } from 'node:worker_threads'
 import { listJobs } from './jobstore.mjs'
 
 /**
@@ -461,10 +462,31 @@ export function buildWorkGraph({ jobs = [], repos = [], now = Date.now(), limits
   return { generatedAt, repos: sortedRepos, nodes, edges }
 }
 
-/** Convenience wiring for GET /api/work-graph: reads jobs + derives repos from their cwds, then builds the pure graph. */
+/**
+ * Reads jobs, derives repos from the cwds of the jobs the graph will show
+ * (never from the whole history), then builds the pure graph. Synchronous:
+ * a server must call getWorkGraphAsync instead.
+ */
 export function getWorkGraph({ env = process.env, listJobsFn = listJobs, execGit = defaultExecGit, now = Date.now() } = {}) {
-  const jobs = listJobsFn(env)
+  const jobs = scopeJobs(listJobsFn(env), Number(now), {})
   const cwds = jobs.map((j) => j.cwd).filter(Boolean)
   const repos = readRepos(cwds, { execGit })
   return buildWorkGraph({ jobs, repos, now })
+}
+
+const building = new Map()
+
+/** getWorkGraph in a worker thread. Requests for the same hub home share one run. */
+export function getWorkGraphAsync({ env = process.env } = {}) {
+  const key = env.AGENT_HUB_HOME ?? ''
+  if (!building.has(key)) {
+    const run = new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./workGraphWorker.mjs', import.meta.url), { workerData: { env: { ...env } }, env: { ...env } })
+      worker.once('message', resolve)
+      worker.once('error', reject)
+      worker.once('exit', (code) => reject(new Error(`work graph worker exited with code ${code}`)))
+    }).finally(() => building.delete(key))
+    building.set(key, run)
+  }
+  return building.get(key)
 }

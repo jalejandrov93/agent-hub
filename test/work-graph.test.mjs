@@ -440,3 +440,22 @@ test('buildWorkGraph: a Jules job whose remote.source matches a known local repo
   const crossLink = graph.edges.find((e) => e.kind === 'remote' && e.from === cloudNode.id && e.to === wtA.id)
   assert.ok(crossLink, 'cross-link edge from the cloud node to the matching local branch lane')
 })
+
+// truthful-results S5: only repos with visible jobs are worth any git call.
+test('getWorkGraph never runs git for the cwd of a job outside the 24h window', () => {
+  const old = new Date(Number(NOW) - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const cwds = new Set()
+  const execGit = (args, { cwd }) => {
+    cwds.add(cwd)
+    throw new Error('not a repo')
+  }
+  const job = { agent: 'agy', model: 'm', mode: 'read', createdAt: old, updatedAt: old }
+  const jobs = [
+    { ...job, jobId: 'old', status: 'succeeded', cwd: '/old' },
+    { ...job, jobId: 'live', status: 'running', cwd: '/live' },
+  ]
+  const result = getWorkGraph({ listJobsFn: () => jobs, execGit, now: NOW })
+  assert.deepEqual([...cwds], ['/live'])
+  assert.ok(result.nodes.some((n) => n.id === 'job:live'))
+  assert.ok(!result.nodes.some((n) => n.id === 'job:old'))
+})

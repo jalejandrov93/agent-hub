@@ -141,6 +141,15 @@ export function MetricsView() {
       cell: (row) => formatNumber(row.tokensAvg),
     },
     {
+      key: "checks",
+      header: "Checks passed",
+      cell: (row) => {
+        const ran = (row.checksPassed ?? 0) + (row.checksFailed ?? 0)
+        if (row.checksPassRate == null) return "—"
+        return `${(row.checksPassRate * 100).toFixed(1)}% of ${formatNumber(ran)}`
+      },
+    },
+    {
       key: "verified",
       header: "Verified",
       cell: (row) => {

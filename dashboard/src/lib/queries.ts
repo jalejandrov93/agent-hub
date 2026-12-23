@@ -256,7 +256,9 @@ export function useWorkGraphQuery() {
   return useQuery({
     queryKey: qk.workGraph,
     queryFn: api.fetchWorkGraph,
-    refetchInterval: STATE_REFETCH_INTERVAL_MS,
+    // Expensive on the server (git per worktree): when the view opens only.
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   })
 }
 

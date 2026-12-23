@@ -572,3 +572,139 @@ test('B3: the apply lock is mutually exclusive across processes', async () => {
     assert.equal(r.out, 'OVERLAPS 0')
   }
 })
+
+// truthful-results S1/S2: a prompt naming the caller's checkout by absolute
+// path used to send the agent there, past the scratch copy and the writeScope.
+
+/** A fake adapter whose script receives the final prompt as process.argv[1]. */
+function promptAdapter(script) {
+  return { ...fakeAdapter(script), buildArgv: ({ prompt }) => ['-e', script, prompt] }
+}
+
+const writeToPromptPaths = [
+  "const files = [...process.argv[1].matchAll(/EDIT:(\\S+)/g)].map((m) => m[1])",
+  "for (const f of files) require('fs').writeFileSync(f, 'edited\\n')",
+  respond("'ok'"),
+].join('; ')
+
+test('truthful-results S1: absolute checkout paths in the prompt point at the copy, so scope still holds', async () => {
+  const home = tmpHome()
+  const repo = makeRepo()
+  const { startJob, jobstore } = await freshModules(home)
+  const { job: started, done } = startJob({
+    agent: 'fake',
+    model: 'x',
+    task: `EDIT:${repo}/src/a.txt and EDIT:${repo}/docs/d.txt`,
+    cwd: repo,
+    mode: 'write',
+    writeScope: ['src/**'],
+    adapterFor: () => promptAdapter(writeToPromptPaths),
+  })
+  await done
+  const job = jobstore.readResult(started.jobId)
+  assert.equal(job.status, 'succeeded')
+  assert.equal(fs.readFileSync(path.join(repo, 'docs', 'd.txt'), 'utf8'), 'd\n', 'the out-of-scope file in the checkout is untouched')
+  assert.equal(fs.readFileSync(path.join(repo, 'src', 'a.txt'), 'utf8'), 'edited\n')
+  assert.deepEqual(job.scratchWrite.appliedPaths, ['src/a.txt'])
+  assert.deepEqual(job.scratchWrite.discardedPaths, ['docs/d.txt'])
+  assert.equal(job.noChanges, undefined)
+})
+
+test('truthful-results S1: rewriteCheckoutPaths leaves sibling directories and checkout-only files alone', async () => {
+  const { rewriteCheckoutPaths } = await import('../src/scratchwrite.mjs')
+  const root = makeRepo()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-scratchw-copy-'))
+  fs.mkdirSync(path.join(root, 'node_modules', 'x'), { recursive: true })
+  const rewrite = (text, home = '/nonexistent') => rewriteCheckoutPaths(text, { root, dir, home })
+  assert.equal(rewrite(`cd ${root} && ls`), `cd ${dir} && ls`)
+  assert.equal(rewrite(`Work in ${root}.`), `Work in ${dir}.`)
+  assert.equal(rewrite(`"${root}/src/new.txt"`), `"${dir}/src/new.txt"`, 'a file that exists nowhere yet belongs in the copy')
+  assert.equal(rewrite(`${root}-worktrees/x`), `${root}-worktrees/x`)
+  assert.equal(rewrite(`${root}.bak/x`), `${root}.bak/x`)
+  assert.equal(rewrite(`/mnt${root}/x`), `/mnt${root}/x`)
+  assert.equal(rewrite(`run ${root}/node_modules`), `run ${root}/node_modules`)
+  // B2: anything that continues the directory name is another directory.
+  for (const suffix of ['@next', '+exp', '~', '#2', '=b', 'ñ']) assert.equal(rewrite(`${root}${suffix}/x`), `${root}${suffix}/x`)
+  fs.mkdirSync(`${root} (copy)`)
+  assert.equal(rewrite(`read ${root} (copy)/x`), `read ${root} (copy)/x`, 'a sibling whose name has spaces')
+  fs.rmdirSync(`${root} (copy)`)
+  for (const [open, close] of [['“', '”'], ['«', '»'], ['', '—now'], ['', '… ok'], ['', '’s files'], ['（', '）'], ['', '。']]) assert.equal(rewrite(`${open}${root}${close}`), `${open}${dir}${close}`)
+  assert.equal(rewrite(`in ${root} (the main one)`), `in ${dir} (the main one)`)
+  fs.mkdirSync(path.join(root, 'empty'))
+  assert.equal(rewrite(`write into ${root}/empty`), `write into ${dir}/empty`, 'git does not carry an empty directory')
+  assert.equal(rewrite(`git -C${root} status`), `git -C${dir} status`)
+  const home = path.dirname(root)
+  assert.equal(rewrite(`cd "$HOME"/${path.basename(root)}/new`, home), `cd ${dir}/new`)
+  assert.equal(rewrite(`cd ~/${path.basename(root)}/new`, home), `cd ${dir}/new`)
+  assert.equal(rewrite(`cd $HOME/${path.basename(root)}`, home), `cd ${dir}`)
+})
+
+test('truthful-results S2: an empty scoped write warns, and names files changed in the checkout meanwhile', async () => {
+  const home = tmpHome()
+  const repo = makeRepo()
+  const { startJob, jobstore, tools } = await freshModules(home)
+  const escaped = path.join(repo, 'src', 'b.txt')
+  const first = runWriter(startJob, {
+    script: `require('fs').writeFileSync(${JSON.stringify(escaped)}, 'direct\\n'); ${respond("'ok'")}`,
+    cwd: repo,
+    writeScope: ['src/**'],
+  })
+  await first.done
+  const job = jobstore.readResult(first.job.jobId)
+  assert.equal(job.status, 'succeeded')
+  assert.equal(job.noChanges, true)
+  assert.equal(job.warnings.length, 1)
+  assert.match(job.warnings[0], /applied no changes/)
+  assert.match(job.warnings[0], /src\/b\.txt/)
+  const result = tools.jobResultTool({ jobId: first.job.jobId })
+  assert.equal(result.noChanges, true)
+  assert.deepEqual(result.warnings, job.warnings)
+  assert.equal(tools.jobStatusTool({ jobId: first.job.jobId }).noChanges, true)
+
+  const second = runWriter(startJob, { script: respond("'nothing to do'"), cwd: repo, writeScope: ['src/**'] })
+  await second.done
+  const quiet = jobstore.readResult(second.job.jobId)
+  assert.match(quiet.warnings[0], /applied no changes/)
+  assert.doesNotMatch(quiet.warnings[0], /b\.txt/)
+})
+
+test('truthful-results S1: a checkout reached through a symlink does not leak either (B1)', async () => {
+  const home = tmpHome()
+  const repo = makeRepo()
+  const link = path.join(tmpHome(), 'link')
+  fs.symlinkSync(repo, link)
+  const { startJob, jobstore } = await freshModules(home)
+  for (const cwd of [link, path.join(link, 'src')]) {
+    const seen = {}
+    const { job, done } = startJob({
+      agent: 'fake',
+      model: 'x',
+      title: `Edit ${link}/src/a.txt`,
+      task: `EDIT:${link}/src/a.txt and EDIT:${link}/docs/d.txt`,
+      cwd,
+      mode: 'write',
+      writeScope: ['src/**'],
+      adapterFor: () => ({ ...promptAdapter(writeToPromptPaths), buildArgv: (args) => (Object.assign(seen, args), ['-e', writeToPromptPaths, args.prompt]) }),
+    })
+    await done
+    const result = jobstore.readResult(job.jobId)
+    assert.equal(result.status, 'succeeded', result.error)
+    assert.equal(fs.readFileSync(path.join(repo, 'docs', 'd.txt'), 'utf8'), 'd\n')
+    assert.ok(!seen.prompt.includes(link) && !seen.title.includes(link), 'neither the prompt nor the title names the checkout')
+    assert.equal(result.title, `Edit ${link}/src/a.txt`, 'the record keeps the title as given')
+  }
+})
+
+test('truthful-results S1: a scoped writer does not inherit PWD/OLDPWD pointing at the checkout', async (t) => {
+  const home = tmpHome()
+  const repo = makeRepo()
+  const { startJob, jobstore } = await freshModules(home)
+  const before = process.env.OLDPWD
+  t.after(() => (before === undefined ? delete process.env.OLDPWD : (process.env.OLDPWD = before)))
+  process.env.OLDPWD = repo
+  const { job, done } = runWriter(startJob, { script: respond("[process.env.PWD, process.env.OLDPWD, process.cwd()].join('|')"), cwd: repo, writeScope: ['src/**'] })
+  await done
+  const [pwd, oldpwd, cwd] = fs.readFileSync(jobstore.responsePath(job.jobId), 'utf8').trim().split('|')
+  assert.equal(pwd, cwd)
+  assert.equal(oldpwd, '')
+})

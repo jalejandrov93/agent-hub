@@ -56,6 +56,16 @@ from who chose it:
   `git checkout -- <path>`, `git restore` or `git stash`: the scratch copy
   starts with your uncommitted changes, so a rewind there would become a diff
   that reverts them when applied.
+- The same prompt names the scratch copy as the working copy, and every mention
+  of the caller's checkout in the task and title (absolute, `~/`, `$HOME/`, or
+  the symlink `cwd` came through) is rewritten to it. A path that exists only in
+  the checkout, such as an ignored `node_modules`, is left as written because the
+  copy cannot provide it. This is a mitigation, not a sandbox.
+- A write that succeeds without changing anything sets `noChanges: true` and
+  adds a `warnings` entry, both returned by `job_status`, `job_wait` and
+  `job_result`. For a scoped writer the warning lists files that changed in the
+  caller's checkout during the run, by the caller or by an agent that escaped
+  its copy.
 - **`writeScope`** is never silently dropped: it requires an explicit
   `mode: 'write'` and is rejected before routing, reservation or any job
   otherwise (`writeScope requires mode "write" (the effective mode for this
@@ -298,6 +308,10 @@ Each row also carries the quality/cost/latency intelligence:
   soon as the judge decides.
 - `revisionTotal` / `revisionAvg` and `retryCount` — how much rework a pair
   needed (integer `revision` values; jobs with `attempt > 1`).
+- `checksPassed` / `checksFailed` / `checksInconclusive` / `checksPassRate` —
+  hub-run `verify` checks (docs/verification.md), read from each job record.
+  They are kept apart from `verifiedRate` and `qualityScore` and never affect
+  routing: a failing check may predate the job.
 - `qualityScore` — `10 * verifiedRate` rounded to one decimal, and `null` when
   there is no verification evidence. Quality is only claimed when it was
   measured; an unverified agent is shown as unknown (`unverified` in the

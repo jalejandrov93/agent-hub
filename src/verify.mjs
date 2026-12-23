@@ -207,6 +207,37 @@ export async function runVerification({
   }
 }
 
+// pnpm without installed dependencies exits 1, not 127. Its own warning line
+// plus the shell's "not found" line, both whole lines, prove the tool never
+// ran. Either one alone (or "Cannot find module") can come from a test report
+// or from a broken import written by the agent, so it stays a failure.
+const PNPM_NOT_INSTALLED = /^\s*WARN\s+Local package\.json exists, but node_modules missing, did you mean to install\?\s*$/m
+const SHELL_NOT_FOUND = /^sh: (?:\d+|line \d+): \S+: (?:command )?not found\s*$/m
+
+/** 'passed' | 'failed' | 'could_not_check' for one runJobVerification check. */
+function checkOutcome(check) {
+  if (check.ok) return 'passed'
+  // Only argv checks are timed: an artifact/diff/schema check always ran.
+  const isCommand = typeof check.durationMs === 'number'
+  if (!isCommand) return 'failed'
+  // No exit code: it timed out or never started. 126/127: not executable/not found.
+  if (check.exitCode === null || check.exitCode === 126 || check.exitCode === 127) return 'could_not_check'
+  const output = check.outputTail ?? ''
+  return PNPM_NOT_INSTALLED.test(output) && SHELL_NOT_FOUND.test(output) ? 'could_not_check' : 'failed'
+}
+
+/**
+ * Tell "the work is wrong" apart from "nobody knows" for a job's recorded
+ * `verification`. One real failure wins; null when nothing was asked or the
+ * checks were skipped. Pure, so it also reads records written before it existed.
+ */
+export function verificationOutcome(verification) {
+  if (!verification || verification.skipped || typeof verification.ok !== 'boolean') return null
+  if (verification.ok) return 'passed'
+  const outcomes = (verification.checks ?? []).map(checkOutcome)
+  return outcomes.includes('failed') ? 'failed' : 'could_not_check'
+}
+
 /**
  * D2 (agy-hub-verification): job-level verification for delegate/dispatch.
  * Unlike runVerification (a workflow node's `verify`, keyed to a

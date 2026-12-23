@@ -1438,3 +1438,28 @@ test('GET /api/cloud/sessions without ?account merges the sessions of every enab
     server.close()
   }
 })
+
+// truthful-results S4: /api/state carries only what a glance needs.
+test('buildState keeps active, last-24h and work-holding jobs, and drops older finished ones', async () => {
+  const home = tmpHome()
+  const env = { ...process.env, AGENT_HUB_HOME: home }
+  const now = Date.parse('2026-12-22T12:00:00.000Z')
+  const old = '2026-12-19T12:00:00.000Z'
+  const recent = '2026-12-22T01:00:00.000Z'
+  const seed = (title, patch) => {
+    const record = { jobId: title, agent: 'agy', model: 'm', title, cwd: '/x', mode: 'write', timeoutS: 60, variant: null, sessionId: null, parentJobId: null, tokens: null, costUsd: null, pid: null, pgid: null, error: null, errorKind: null, ...patch }
+    fs.mkdirSync(path.join(home, 'runs', title), { recursive: true })
+    fs.writeFileSync(path.join(home, 'runs', title, 'result.json'), JSON.stringify(record))
+  }
+  const held = { base: 'b', appliedPaths: [], discardedPaths: [], applied: false, patchPath: '/x/scope.patch' }
+  seed('old-finished', { status: 'succeeded', createdAt: old, updatedAt: old, finishedAt: old })
+  seed('old-touched-later', { status: 'succeeded', createdAt: old, finishedAt: old, updatedAt: recent })
+  seed('old-running', { status: 'running', createdAt: old, updatedAt: old })
+  seed('old-held-patch', { status: 'failed', createdAt: old, updatedAt: old, finishedAt: old, scratchWrite: held })
+  seed('old-failed-no-patch', { status: 'failed', createdAt: old, updatedAt: old, finishedAt: old, scratchWrite: { ...held, patchPath: null } })
+  seed('recent', { status: 'succeeded', createdAt: recent, updatedAt: recent, finishedAt: recent, verification: { ok: false, checks: [{ name: 'c', ok: false, exitCode: 127, durationMs: 1, outputTail: '' }] } })
+
+  const { jobs } = buildState({ env, now })
+  assert.deepEqual(jobs.map((j) => j.title).sort(), ['old-held-patch', 'old-running', 'recent'])
+  assert.equal(jobs.find((j) => j.title === 'recent').verification.outcome, 'could_not_check', 'older records get their outcome at read time')
+})

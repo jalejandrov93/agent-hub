@@ -12,7 +12,7 @@ import { selectLearnings as defaultSelectLearnings, augmentTask as defaultAugmen
 import { takeSnapshot as defaultTakeSnapshot, diffSnapshots as defaultDiffSnapshots, formatViolation as defaultFormatViolation } from './readguard.mjs'
 import { assertOutput, appendReviewInstruction } from './review-output.mjs'
 import { assertIsolation, resolveReadIsolation, createScratchCopy as defaultCreateScratchCopy, removeScratchCopy as defaultRemoveScratchCopy } from './scratchcopy.mjs'
-import { assertWriteScope, recordScratchBase as defaultRecordScratchBase, finalizeScratchWrite as defaultFinalizeScratchWrite } from './scratchwrite.mjs'
+import { assertWriteScope, rewriteCheckoutPaths, recordScratchBase as defaultRecordScratchBase, finalizeScratchWrite as defaultFinalizeScratchWrite } from './scratchwrite.mjs'
 import { startRemoteJob as defaultStartRemoteJob } from './cloud/runner.mjs'
 import { resolveAgyCommand, profileFromEnv, resolveAgyProfileSync as defaultResolveAgyProfileSync, recordQuotaExhaustion as defaultRecordQuotaExhaustion } from './providers/agys.mjs'
 import { modelGroupFor } from './providers/profiles.mjs'
@@ -27,7 +27,7 @@ import {
   computeChangedFilesMismatch as defaultComputeChangedFilesMismatch,
 } from './diffstats.mjs'
 import { readHandoff as defaultReadHandoff } from './context.mjs'
-import { normalizeVerifyCheck, runJobVerification as defaultRunJobVerification } from './verify.mjs'
+import { normalizeVerifyCheck, runJobVerification as defaultRunJobVerification, verificationOutcome } from './verify.mjs'
 import { readDiscovery as defaultReadDiscovery } from './discovery.mjs'
 import { validateVariant as defaultValidateVariant } from './catalog.mjs'
 
@@ -109,6 +109,19 @@ function summarize(text, max = 300) {
  */
 function skippedVerification(reason) {
   return { ok: null, checks: [], skipped: true, reason }
+}
+
+/**
+ * Why a "succeeded" write left nothing behind. `callerDiff` (scoped writers
+ * only) is what changed in the caller's checkout during the run: either the
+ * caller's own edits, or an agent that wrote there instead of in its copy.
+ */
+function noChangesWarning(callerDiff) {
+  const base = 'the job succeeded but applied no changes; check its response before relying on it'
+  const paths = callerDiff?.paths ?? []
+  if (paths.length === 0) return base
+  const listed = paths.slice(0, 10).join(', ')
+  return `${base}. These files changed in your checkout while it ran, by you or by the agent writing outside its copy: ${listed}${paths.length > 10 ? `, and ${paths.length - 10} more` : ''}`
 }
 
 /** Append (never replace) a human-readable warning on the job record. */
@@ -579,13 +592,20 @@ export function startJob({
     }
   }
 
-  const prompt =
-    scratchWriter &&
-    !String(effectiveTask ?? '').startsWith(SCRATCH_WRITER_GUARD) &&
-    !String(task ?? '').startsWith(SCRATCH_WRITER_GUARD)
-      ? `${SCRATCH_WRITER_GUARD}\n\n${effectiveTask ?? ''}`
-      : effectiveTask
-  const adapterArgs = { model, prompt, cwd: spawnCwd, mode, title, variant: effectiveVariant, timeoutS: effectiveTimeoutS, sessionId, env, ...(needsBrowser ? { browserTools: true } : {}) }
+  // The agent must never be told the caller's own path: it would edit there
+  // directly, past the copy and the writeScope. The guard appears once, first
+  // unless hub notes already wrap a task that carries it.
+  const toCopy = (text) => rewriteCheckoutPaths(text, { root: scratch.root, dir: scratch.dir, cwd, copyCwd: scratch.cwd })
+  const taskText = String(effectiveTask ?? '')
+  const body = taskText.startsWith(SCRATCH_WRITER_GUARD) ? taskText.slice(SCRATCH_WRITER_GUARD.length).trimStart() : taskText
+  const prompt = scratchWriter
+    ? [
+        ...(body.includes(SCRATCH_WRITER_GUARD) ? [] : [SCRATCH_WRITER_GUARD]),
+        `Your working copy is ${scratch.dir}. Write only inside it, even if this conversation mentioned another path before.`,
+        toCopy(body),
+      ].join('\n\n')
+    : effectiveTask
+  const adapterArgs = { model, prompt, cwd: spawnCwd, mode, title: scratchWriter ? toCopy(title) : title, variant: effectiveVariant, timeoutS: effectiveTimeoutS, sessionId, env, ...(needsBrowser ? { browserTools: true } : {}) }
   const argv = dropScratchOnThrow(() => adapter.buildArgv(adapterArgs))
   // Only opencode (v2) provides stdinFor: its prompt travels on stdin
   // instead of argv (E3/E4). Every other adapter is unaffected -- the
@@ -598,6 +618,9 @@ export function startJob({
   // A scratch writer is judged by its diff in the copy, not by the caller's
   // tree (which the caller may legitimately edit meanwhile, S3).
   const snapshot = dropScratchOnThrow(() => (mode === 'read' || (mode === 'write' && !scratchWriter) ? takeSnapshotFn(cwd, { env }) : null))
+  // Only used to explain an empty result (S2 of truthful-results): what moved
+  // in the caller's tree during the run. Never a reason to fail the job.
+  const callerSnapshot = dropScratchOnThrow(() => (scratchWriter ? takeSnapshotFn(cwd, { env }) : null))
   // What a read job wrote inside its scratch copy (reported, discarded).
   const scratchSnapshot = dropScratchOnThrow(() => (scratch && mode === 'read' ? takeSnapshotFn(scratch.cwd, { env }) : null))
 
@@ -612,6 +635,7 @@ export function startJob({
   // child into the wrong directory. Set it explicitly for every adapter so
   // it always agrees with the `cwd` passed to spawn below.
   childEnv.PWD = spawnCwd
+  if (scratchWriter) delete childEnv.OLDPWD
 
   if (sandboxProfile === 'compatibility' && !_warnedCompatibility) {
     _warnedCompatibility = true
@@ -653,7 +677,7 @@ export function startJob({
 
   const done = exitPromise
     .then(({ code, timedOut }) =>
-      finishJob({ jobId: job.jobId, agent, model, cwd, title, adapter, mode, env, timedOut, exitCode: code, taskType, snapshot, readGuardLevel: readIsolation?.guard ?? 'strict', scratch, scratchSnapshot, takeSnapshotFn, diffSnapshotsFn, formatViolationFn, harness, waitMode, runCommandFn, profile: effectiveProfile, profileStatus: effectiveProfileStatus, recordQuotaExhaustionFn, recordQuotaMarkFn, diffBase, verify: normalizedVerify, runJobVerificationFn, writeCopy, finalizeScratchWriteFn })
+      finishJob({ jobId: job.jobId, agent, model, cwd, title, adapter, mode, env, timedOut, exitCode: code, taskType, snapshot, readGuardLevel: readIsolation?.guard ?? 'strict', scratch, scratchSnapshot, takeSnapshotFn, diffSnapshotsFn, formatViolationFn, harness, waitMode, runCommandFn, profile: effectiveProfile, profileStatus: effectiveProfileStatus, recordQuotaExhaustionFn, recordQuotaMarkFn, diffBase, verify: normalizedVerify, runJobVerificationFn, writeCopy, callerSnapshot, finalizeScratchWriteFn })
     )
     .finally(() => {
       stopHeartbeat(job.jobId)
@@ -854,6 +878,7 @@ async function finishJob({
   // scratch-writers: { dir, root, base, writeScope } of a scoped writer's
   // copy (still on disk here; startJob removes it after this returns).
   writeCopy = null,
+  callerSnapshot = null,
   finalizeScratchWriteFn = defaultFinalizeScratchWrite,
 }) {
   const current = readResult(jobId, env)
@@ -1066,6 +1091,8 @@ async function finishJob({
 
   const noChanges = writeCopy ? scratchWrite.appliedPaths.length === 0 : mode === 'write' && Boolean(diff && !diff.unverifiable && !diff.changed)
 
+  if (noChanges) appendWarning(jobId, noChangesWarning(callerSnapshot && diffSnapshotsFn(callerSnapshot, takeSnapshotFn(cwd, { env }))), env)
+
   // D2: the job just reached 'succeeded' -- run its verify checks here, in
   // the foreground, before this function returns. startJob releases the
   // write lock (and stops the lease heartbeat) only in the .finally() after
@@ -1085,6 +1112,11 @@ async function finishJob({
     } catch (err) {
       verification = { ok: false, checks: [], reason: `verification crashed: ${String(err?.message ?? err)}` }
     }
+    const outcome = verificationOutcome(verification)
+    if (outcome) verification = { ...verification, outcome }
+    const notOk = (verification?.checks ?? []).filter((c) => !c.ok).map((c) => c.name).join(', ')
+    if (outcome === 'failed') appendWarning(jobId, `the job finished but its checks failed: ${notOk}`, env)
+    if (outcome === 'could_not_check') appendWarning(jobId, `the job finished but its checks could not run${notOk ? `: ${notOk}` : ''}; its result is unknown`, env)
   }
 
   updateResult(

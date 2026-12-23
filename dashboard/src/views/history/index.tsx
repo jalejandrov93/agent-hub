@@ -248,7 +248,14 @@ export function HistoryView() {
       {
         key: "status",
         header: "Status",
-        cell: (job) => <StatusBadge kind="status" value={job.status} />,
+        cell: (job) => (
+          <div className="flex flex-wrap items-center gap-1">
+            <StatusBadge kind="status" value={job.status} />
+            {job.verification?.outcome === "failed" ? <Badge variant="destructive">checks failed</Badge> : null}
+            {job.verification?.outcome === "could_not_check" ? <Badge variant="outline">not checked</Badge> : null}
+            {job.noChanges ? <Badge variant="outline">no changes</Badge> : null}
+          </div>
+        ),
       },
       {
         key: "errorKind",
@@ -302,7 +309,7 @@ export function HistoryView() {
           ? "No canceled jobs"
           : search.q || search.agent
             ? "No matching jobs"
-            : "No finished jobs yet"
+            : "No jobs finished in the last 24 hours"
 
   const emptyDescription =
     search.status === "failed"
@@ -318,7 +325,7 @@ export function HistoryView() {
   if (isLoading) {
     return (
       <div className="flex flex-col gap-4">
-        <PageHeader title="Job history" description="Completed, failed, and canceled jobs." />
+        <PageHeader title="Job history" description="Jobs finished in the last 24 hours, and older ones holding an unapplied patch." />
         <div className="flex gap-2">
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-8 w-44" />
@@ -331,7 +338,7 @@ export function HistoryView() {
   if (error) {
     return (
       <div className="flex flex-col gap-4">
-        <PageHeader title="Job history" description="Completed, failed, and canceled jobs." />
+        <PageHeader title="Job history" description="Jobs finished in the last 24 hours, and older ones holding an unapplied patch." />
         <Alert variant="destructive">
           <AlertTriangle data-icon="inline-start" />
           <AlertTitle>Error loading state</AlertTitle>
@@ -343,7 +350,7 @@ export function HistoryView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Job history" description="Completed, failed, and canceled jobs." />
+      <PageHeader title="Job history" description="Jobs finished in the last 24 hours, and older ones holding an unapplied patch." />
 
       <div className="flex flex-wrap items-center gap-3">
         <ToggleGroup

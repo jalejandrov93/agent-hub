@@ -51,6 +51,11 @@ node bin/agent-hub dashboard --port 7777
 Binds to `127.0.0.1` only. The page is a sidebar app with deep-linkable hash
 routes, so a link can open the exact filtered view:
 
+`/api/state` returns only current jobs: queued or running, finished in the last
+24 hours, or older but still holding an unapplied patch (`src/retention.mjs`).
+`#/history` therefore covers the same window. The work graph is built in a worker
+thread, only for repositories with visible jobs, and is not polled.
+
 | Group | Route | Shows |
 |---|---|---|
 | Monitor | `#/overview` | What needs attention: unhealthy agents, open breakers, failures in the last 24h, unresolved CLIs, recent activity |

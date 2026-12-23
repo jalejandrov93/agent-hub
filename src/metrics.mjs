@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './config.mjs'
+import { verificationOutcome } from './verify.mjs'
 
 /**
  * Delegation metrics per (agent, model, mode, taskType), derived from job
@@ -192,6 +193,7 @@ export function computeMetrics({ env = process.env, groupBy = DEFAULT_GROUP_BY }
     let verifiedSamples = 0
     let verifiedCount = 0
     let verificationFailures = 0
+    const checks = { passed: 0, failed: 0, could_not_check: 0 }
     const judgeVerdicts = {}
     let revisionTotal = 0
     let revisionJobsCount = 0
@@ -231,6 +233,9 @@ export function computeMetrics({ env = process.env, groupBy = DEFAULT_GROUP_BY }
           verificationFailures++
         }
       }
+
+      const outcome = verificationOutcome(job.verification)
+      if (outcome) checks[outcome]++
 
       if (typeof job.judge_verdict === 'string' && job.judge_verdict.length > 0) {
         judgeVerdicts[job.judge_verdict] = (judgeVerdicts[job.judge_verdict] || 0) + 1
@@ -281,6 +286,13 @@ export function computeMetrics({ env = process.env, groupBy = DEFAULT_GROUP_BY }
       verifiedSamples,
       verifiedRate,
       verificationFailures,
+      // Hub-run `verify` checks. Kept apart from verifiedRate/qualityScore,
+      // which feed routing: a failure may predate the job, so it must not
+      // demote a model until checks are compared with a baseline.
+      checksPassed: checks.passed,
+      checksFailed: checks.failed,
+      checksInconclusive: checks.could_not_check,
+      checksPassRate: checks.passed + checks.failed > 0 ? round4(checks.passed / (checks.passed + checks.failed)) : null,
       judgeVerdicts,
       revisionTotal,
       revisionAvg,

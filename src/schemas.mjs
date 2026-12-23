@@ -204,6 +204,7 @@ export const Verification = z
     ok: z.boolean().nullable(),
     checks: z.array(VerificationCheckResult),
     skipped: z.boolean().optional(),
+    outcome: z.enum(['passed', 'failed', 'could_not_check']).optional(),
     reason: nullableString,
   })
   .passthrough()
@@ -541,6 +542,10 @@ export const MetricsRow = z
     verifiedSamples: z.number().int().nonnegative().optional(),
     verifiedRate: z.number().min(0).max(1).nullable().optional(),
     verificationFailures: z.number().int().nonnegative().optional(),
+    checksPassed: z.number().int().nonnegative().optional(),
+    checksFailed: z.number().int().nonnegative().optional(),
+    checksInconclusive: z.number().int().nonnegative().optional(),
+    checksPassRate: z.number().min(0).max(1).nullable().optional(),
     judgeVerdicts: z.record(z.string(), z.number()).optional(),
     revisionTotal: z.number().optional(),
     revisionAvg: z.number().nullable().optional(),

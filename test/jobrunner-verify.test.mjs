@@ -154,6 +154,8 @@ test('a failing verification check leaves job status succeeded, verification.ok=
   assert.equal(finalRecord.verification.ok, false)
   assert.equal(finalRecord.verification.checks[0].ok, false)
   assert.equal(finalRecord.verification.checks[0].exitCode, 1)
+  assert.equal(finalRecord.verification.outcome, 'failed')
+  assert.deepEqual(finalRecord.warnings, ['the job finished but its checks failed: tests'])
 })
 
 test('a job with no verify param never gets a verification field at all', async (t) => {

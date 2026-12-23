@@ -84,10 +84,12 @@ function jobStatusView(result) {
 
 /**
  * scratch-writers (S2, S4): a scoped writer's scope and what was applied,
- * discarded or left in its saved patch. Absent for every other job.
+ * discarded or left in its saved patch. Absent for every other job, except
+ * `noChanges`, which marks any write that left nothing behind.
  */
 function scratchWriteView(result) {
   return {
+    ...(result.noChanges ? { noChanges: true } : {}),
     ...(result.writeScope ? { writeScope: result.writeScope } : {}),
     ...(result.scratchWrite ? { scratchWrite: result.scratchWrite } : {}),
   }
