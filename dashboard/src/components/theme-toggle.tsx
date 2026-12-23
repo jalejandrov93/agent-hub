@@ -19,7 +19,7 @@ export function ThemeToggle() {
   const { theme, setTheme } = useTheme()
 
   return (
-    <Select value={theme} onValueChange={(value) => setTheme(value as ThemeChoice)}>
+    <Select items={OPTIONS} value={theme} onValueChange={(value) => setTheme(value as ThemeChoice)}>
       <SelectTrigger aria-label="Theme" className="w-[8.5rem]">
         <SelectValue />
       </SelectTrigger>

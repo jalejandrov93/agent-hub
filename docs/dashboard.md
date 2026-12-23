@@ -48,43 +48,55 @@ node bin/agent-hub dashboard --port 7777
 # open http://127.0.0.1:7777
 ```
 
-Binds to `127.0.0.1` only. The page is a sidebar app with deep-linkable hash
-routes, so a link can open the exact filtered view:
+Binds to `127.0.0.1` only. There are two places, both with deep-linkable hash
+routes: **Now** answers "is anything wrong, what is running, how much quota is
+left", and **Setup** holds everything you change rarely.
 
 `/api/state` returns only current jobs: queued or running, finished in the last
 24 hours, or older but still holding an unapplied patch (`src/retention.mjs`).
-`#/history` therefore covers the same window. The work graph is built in a worker
-thread, only for repositories with visible jobs, and is not polled.
 
-| Group | Route | Shows |
+### Now (`#/now`)
+
+- **Band.** Its colour is the state: blue while jobs run, red when something is
+  wrong (a quiet job, a provider down or out of quota, or no answer from the
+  hub), grey when idle. The number is drawn with particles and each job orbits
+  it as a comet whose tail is the share of its time limit already used. The
+  headline says the same in words. Effects stop when the tab is hidden and are
+  still under reduced motion.
+- **Needs you.** Shown only when there is something to decide: quiet jobs,
+  providers that cannot take jobs, routing proposals, learnings to review, and
+  finished jobs whose changes were kept as a patch. Nothing here deletes work.
+- **Quota left.** One row per provider with its health. Antigravity shows one
+  bar per account, using its tightest Gemini window. The dark mark is the time
+  left in the window. Readings refresh every 5 minutes.
+- **Running.** All jobs share one time scale: pale bar for the time limit, mark
+  for the median time of the same kind of job, stripes for time without output.
+  Hold **Cancel** to stop a job. A row expands to its changes, checks and output.
+- **Last 24 hours.** Finished jobs. A failed check or a write that changed
+  nothing is never shown as a plain success.
+
+A job is *quiet* when output it once wrote has stopped for longer than the time
+chosen in Setup (10 minutes by default). `/api/state` reports this as
+`lastActivityAt` on active jobs: the modification time of the job's stdout log,
+or `null` before its first output, which never counts as quiet.
+
+### Setup
+
+| Page | Route | Holds |
 |---|---|---|
-| Monitor | `#/overview` | What needs attention: unhealthy agents, open breakers, failures in the last 24h, unresolved CLIs, recent activity |
-| Monitor | `#/agents?filter=all\|unhealthy\|held\|breaker&q=` | Agents grouped by CLI; filter, free-text search, row menu, detail panel; **opencode models** panel to allow/block catalog models and set their priority (`model-policy.json`) |
-| Monitor | `#/jobs` | Running and queued jobs with live elapsed time, job profile badge, diff stats, and Cancel |
-| Monitor | `#/history?status=&agent=&q=` | Terminal jobs; `status=failed\|succeeded\|canceled`, agent filter, free-text search, error detail, job profile badge, diff stats, reply chains |
-| Monitor | `#/providers` | agys multi-account profiles, quotas, active mode toggle (`off`\|`profile`\|`auto`), and profile selector |
-| Monitor | `#/graph` | Visual execution graph lineage DAG: roots, attempts, and delegate/retry/resume edges |
-| Monitor | `#/metrics?taskType=` | Success-rate chart and per-pair table; `taskType` filters the rows |
-| Activity | `#/subagents` | Claude Code subagent runs recorded by the hooks |
-| Activity | `#/timeline?source=&q=` | Last 200 events over SSE, filtered by source and free text |
-| System | `#/approvals?tab=proposals\|learnings` | Routing proposals and learnings awaiting a human accept/reject |
-| System | `#/tools` | MCP tool inventory (`GET /api/tools`): every registered tool with title and description — validates the loaded build exposes what you expect after each change. |
-| System | `#/config?section=delegation\|process\|breaker\|overrides\|paths` | Delegation map, process PATH and CLIs, breaker and TTL, overrides, paths |
+| Alerts | `#/setup` | Quiet time, low-quota threshold and theme, saved in this browser |
+| Accounts | `#/providers` | agys profiles, their quota, and the mode (`off`, `profile`, `auto`) |
+| Agents and models | `#/agents?filter=all\|unhealthy\|held\|breaker&q=` | Agents by CLI with Revalidate, Ping, Hold and Reset breaker; **opencode models** panel (`model-policy.json`) |
+| Approvals | `#/approvals?tab=proposals\|learnings` | Routing proposals and learnings awaiting an answer |
+| Cloud | `#/cloud?tab=accounts\|sources\|schedules\|sessions` | Jules accounts, sources, schedules and sessions |
+| System | `#/config?section=delegation\|process\|breaker\|overrides\|paths\|tools` | Delegation map, process PATH and CLIs, breaker and TTL, overrides, paths, MCP tools |
 
-Sidebar badges show unhealthy agents, running jobs, failures in the last 24h,
-unseen timeline events and unresolved CLIs. Running Jobs (`#/jobs`) and History
-(`#/history`) display the `JobProfileBadge` showing which agys profile executed
-the job along with its status badge (`selected`, `fallback`, `exhausted`,
-`unavailable`). Agent row actions are Revalidate, Ping (an L3 round-trip for
-that one agent+model), Hold / Release and Reset breaker; the Agents header
-adds Revalidate all and Rediscover CLIs. Ping, Reset breaker and Cancel job
-ask for confirmation first. The theme follows the system by default and can
-be set to light or dark. `preflight` events (`phase: discovery|agent|ping`)
-stream over the same SSE feed as job events.
+Any other address, including those of the views Now replaced, leads to `#/now`.
+Press `r` to refresh.
 
 **Diff stats.** A write-mode job in a git work tree shows a GitHub-style
-`+X −Y · N files` summary (Running Jobs polls it live every 5s; History reads
-the persisted snapshot, so it survives worktree deletion) plus a per-file
+`+X −Y · N files` summary (polled every 5s while a job's row is open; a
+finished job reads the persisted snapshot, so it survives worktree deletion) plus a per-file
 table in the job detail view. Read-mode and non-git jobs show nothing — no
 baseline was ever captured, and that is never an error. The measured file
 list is capped at 200 entries (`truncated: true` when more changed); the

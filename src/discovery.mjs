@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { paths, PREFLIGHT_TTL_MS } from './config.mjs'
 import { writeJsonAtomic, updateJsonLocked } from './fsutil.mjs'
-import { adapterFor, modelsArgv } from './adapters/index.mjs'
+import { adapterFor } from './adapters/index.mjs'
 import { runCommand } from './process.mjs'
+import { runModelList } from './model-list.mjs'
 import { appendEvent } from './eventlog.mjs'
 import { DELEGATION_MAP, EXPLICIT_ONLY_PAIRS } from './router.mjs'
 import { listProposals } from './proposals.mjs'
@@ -69,7 +70,7 @@ export async function discoverCli(agent, { env = process.env, commandRunner = ru
   }
   const version = (versionResult.stdout || '').trim().split(/\r?\n/)[0] || null
 
-  const modelsResult = await commandRunner(adapter.cmd, modelsArgv(agent), { env, timeoutMs: 60_000 })
+  const modelsResult = await runModelList({ agent, env, commandRunner })
   if (modelsResult.timedOut) {
     return { agent, cmd: adapter.cmd, binPath, version, models: [], checkedAt, error: 'model list timed out' }
   }

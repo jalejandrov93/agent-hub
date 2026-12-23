@@ -13,7 +13,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useProvidersQuery, useSetProvidersModeMutation } from '@/lib/queries'
-import { VIEW_META } from '@/lib/nav'
 import { cn } from "@/lib/utils"
 import { Layers, ServerOff } from "lucide-react"
 import type { AgysBucketT } from "@/lib/types"
@@ -160,8 +159,8 @@ export function ProvidersView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={VIEW_META.providers.label}
-        description={VIEW_META.providers.tip}
+        title="Accounts"
+        description="Antigravity accounts and which one the hub uses."
       />
 
       {isLoading ? (

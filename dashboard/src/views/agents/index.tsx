@@ -352,7 +352,7 @@ export function AgentsView() {
   return (
     <TooltipProvider>
       <PageHeader
-        title="Agents"
+        title="Agents and models"
         description="CLI agents this dashboard can delegate to."
         actions={
           <>

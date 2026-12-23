@@ -252,6 +252,17 @@ export function isAllowedOrigin(origin) {
 
 let invalidJobsWarned = false
 
+/** When an active job last wrote output, or null when it has written none (which must not read as "stuck"). */
+function lastActivityAt(job, env) {
+  if (job.remote) return job.remote.lastActivityAt ?? null
+  try {
+    const { size, mtime } = fs.statSync(stdoutPath(job.jobId, env))
+    return size > 0 ? mtime.toISOString() : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * State for GET /api/state: agents (from the preflight cache), current jobs
  * (active, last 24h, or holding unapplied work: see retention.mjs), and the
@@ -279,7 +290,8 @@ export function buildState({ env = process.env, now = Date.now() } = {}) {
   for (const job of listJobs(env)) {
     if (!isCurrentJob(job, now)) continue
     const outcome = verificationOutcome(job.verification)
-    const row = outcome ? { ...job, verification: { ...job.verification, outcome } } : job
+    let row = outcome ? { ...job, verification: { ...job.verification, outcome } } : job
+    if (job.status === 'queued' || job.status === 'running') row = { ...row, lastActivityAt: lastActivityAt(job, env) }
     if (JobRecord.safeParse(row).success) jobs.push(row)
     else dropped++
   }

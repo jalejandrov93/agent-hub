@@ -8,20 +8,16 @@ instead of re-describing live state in chat:
 
 | Route | Purpose |
 |---|---|
-| `#/overview` | Unhealthy agents, open breakers, 24h failures, unresolved CLIs, recent activity |
+| `#/now` | State at a glance, quiet jobs and broken providers, quota left, running jobs with **Cancel**, and the last 24 hours with changes, checks and output |
 | `#/agents?filter=all\|unhealthy\|held\|breaker&q=` | Grouped CLI view with **Revalidate**, **Ping (L3)**, **Hold**/**Release**, **Reset breaker**, **Revalidate all**, **Rediscover CLIs**, and **opencode models** policy |
-| `#/jobs` | Running and queued jobs with elapsed time, profile badge, diff stats, and **Cancel** |
-| `#/history?status=&agent=&q=` | Terminal jobs (`failed\|succeeded\|canceled`), `errorKind`, diff stats, reply chains |
+| `#/setup` | Quiet time, low-quota threshold and theme |
 | `#/providers` | `agys` multi-account profiles, quota buckets, and mode toggle (`off\|profile\|auto`) |
-| `#/graph` | Execution lineage DAG (roots, attempts, delegate/retry/resume edges) |
-| `#/metrics?taskType=` | Success-rate chart and per-pair metrics table |
-| `#/subagents` | Host-observed subagent runs |
-| `#/timeline?source=&q=` | Live SSE event stream filtered by source and text |
 | `#/approvals?tab=proposals\|learnings` | Routing proposals and learnings awaiting human accept/reject |
 | `#/tools` | Registered MCP tool inventory |
 | `#/config?section=delegation\|process\|breaker\|overrides\|paths` | Delegation map, CLI discovery, breakers, overrides, and paths |
 
-Ping, Reset breaker, Cancel, and proposal/learning approvals prompt for confirmation in the UI.
+Ping and Reset breaker ask for confirmation in the UI; Cancel must be held down. Older routes such as `#/jobs`
+and `#/history` lead to `#/now`; use `agents_metrics` and `execution_graph` for metrics and lineage.
 The full HTTP endpoint surface is documented in the `agent-hub` repository's `docs/dashboard.md`.
 
 ## Overrides policy and status checks
