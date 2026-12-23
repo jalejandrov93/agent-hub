@@ -197,6 +197,16 @@ export function sessionIdFrom(stdout) {
   return parseJsonl(stdout).find((e) => e.sessionID)?.sessionID ?? null
 }
 
+/**
+ * Whether the log holds the end of the run, for a job whose exit nobody saw.
+ * The last step_finish is often dropped (a quarter of real runs), so ending on
+ * a text counts too: it is written whole, and work that goes on adds tool_use.
+ */
+export function ranToEnd(stdout) {
+  const last = parseJsonl(stdout).at(-1)
+  return last?.type === 'text' || (last?.type === 'step_finish' && last.part?.reason === 'stop')
+}
+
 export function classifyError(stdout, exitInfo = {}) {
   if (exitInfo.timedOut) {
     // Every NDJSON line carries a top-level sessionID (E19), so it is

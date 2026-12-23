@@ -37,7 +37,7 @@ When `route` filters out a candidate before execution, it records `{agent, model
 | `empty` | Stream dropped output (`opencode`) or `agy` returned `status:SUCCESS` with no text | Retriable once via `job_reply` on the same `sessionId` (or fresh `delegate` if no session exists). |
 | `crash` | Missing result envelope or unexpected process exit | Not retriable unchanged; inspect the error and adjust the task or inputs. |
 | `read_mode_violation` | Read-mode job with strict guard (`AGENT_HUB_READGUARD=strict` or `isolation:'in-place'`) saw the tree change | Inspect `git status` and re-run with default `isolation:'auto'` so `agy` uses a scratch copy. |
-| `orphaned` | Worker process disappeared across a hub restart | Dead; start a fresh `dispatch` or `delegate`. |
+| `orphaned` | The hub stopped and the agent ended without a final answer | What it said is in the result, and a scoped write is in `scope.patch`. Start a fresh `dispatch` or `delegate` if you need the rest. |
 | `apply_conflict` | Scoped writer succeeded, but your tree or another writer modified the same lines | Nothing applied; inspect `scratchWrite.patchPath` (`scope.patch`) and apply manually or re-run. |
 | `scratch_unavailable` | Could not create scratch copy (non-git dir, no commits, too many untracked files, ignored `cwd`) | Fix the condition in the error message or run in a secondary worktree without `writeScope`. |
 | `auth` | CLI not authenticated | Not retriable; ask the user to sign in. |

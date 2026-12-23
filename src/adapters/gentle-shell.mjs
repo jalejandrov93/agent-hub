@@ -87,6 +87,11 @@ export function parseResult(stdout) {
   }
 }
 
+/** Whether the log holds the end of the run, for a job whose exit nobody saw. */
+export function ranToEnd(stdout) {
+  return parseJsonl(stdout).some((e) => e.type === 'agent_end')
+}
+
 /**
  * pi reports a provider failure inside the stream, not through the exit code
  * (it exits 0): the last assistant turn_end carries stopReason 'error' and an

@@ -498,7 +498,8 @@ function isPidAlive(pid) {
 
 /**
  * Reconcile jobs left 'running' whose pid is dead (e.g. the MCP process was
- * killed mid-job). Called on MCP startup. Returns the list of jobIds changed.
+ * killed mid-job), for records without `owner`, which adopt.mjs cannot
+ * finish. Called on MCP startup. Returns the list of jobIds changed.
  */
 export function reconcileOrphans(env = process.env) {
   const changed = []
@@ -509,6 +510,8 @@ export function reconcileOrphans(env = process.env) {
     // process. Judging it by a missing/foreign pid would wrongly mark a
     // still-progressing remote session as orphaned on every MCP restart.
     if (job.remote) continue
+    // Its hub may still be saving the result; if not, adopt.mjs finishes it.
+    if (job.owner) continue
     if (job.pid && isPidAlive(job.pid)) continue
     updateResult(job.jobId, { status: 'failed', errorKind: 'orphaned', error: 'process not found on startup reconcile' }, env)
     changed.push(job.jobId)

@@ -102,6 +102,11 @@ export function parseResult(stdout) {
   }
 }
 
+/** Whether the log holds the end of the run, for a job whose exit nobody saw. */
+export function ranToEnd(stdout) {
+  return parseJsonl(stdout).some((e) => e.type === 'turn.completed')
+}
+
 export function classifyError(stdout, exitInfo = {}) {
   if (exitInfo.timedOut) {
     return { kind: 'timeout', retriable: true, message: 'codex hard timeout' }

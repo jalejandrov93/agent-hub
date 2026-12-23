@@ -372,12 +372,33 @@ export function parseConflictPaths(stderr) {
   return found
 }
 
+/** One hash for what `paths` hold right now, a missing file included. */
+function fingerprint(root, paths) {
+  const hash = crypto.createHash('sha256')
+  for (const file of [...paths].sort()) {
+    let content = 'missing'
+    try {
+      const target = path.join(root, file)
+      const stat = fs.lstatSync(target)
+      const body = stat.isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target)
+      content = `${stat.mode}:${crypto.createHash('sha256').update(body).digest('hex')}`
+    } catch {
+      // no such file
+    }
+    hash.update(`${file}\0${content}\0`)
+  }
+  return hash.digest('hex')
+}
+
 /**
  * Apply `patch` to the working tree of `root` (no --index/--cached: the
  * caller's index, refs and config are never touched). `git apply` is all or
- * nothing; `--check` runs first so a conflict can name its paths.
+ * nothing; `--check` runs first so a conflict can name its paths. `onApply`
+ * gets a fingerprint of the files right before they are touched. `interrupted`
+ * is that fingerprint when an earlier process got that far and died: only files
+ * still equal to it are patched, so nothing is ever applied twice.
  */
-export async function applyScopedPatch({ root, patch, inScope, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false }) {
+export async function applyScopedPatch({ root, patch, inScope, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false, onApply = () => {}, interrupted = null }) {
   const lock = await acquireApplyLock({ root, env, ...(waitMs != null ? { waitMs } : {}) })
   if (!lock.acquired) return { ok: false, errorKind: 'locked', error: lock.reason, conflictPaths: [] }
   try {
@@ -385,6 +406,19 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
     // under the lock, right before touching the caller's tree.
     if (isCanceled()) return { ok: false, canceled: true, conflictPaths: [] }
     const args = ['apply', '--binary', '--whitespace=nowarn']
+    if (interrupted && fingerprint(root, inScope) !== interrupted) {
+      try {
+        git(root, [...args, '--reverse', '--check'], exec, { input: patch })
+        return { ok: true }
+      } catch {
+        return {
+          ok: false,
+          errorKind: 'apply_conflict',
+          error: `the hub stopped while applying the in-scope patch and the files changed since, so all or part of it may be there already. Check: ${inScope.join(', ')}`,
+          conflictPaths: [...inScope],
+        }
+      }
+    }
     try {
       git(root, [...args, '--check'], exec, { input: patch })
     } catch (error) {
@@ -398,6 +432,7 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
       }
     }
     if (isCanceled()) return { ok: false, canceled: true, conflictPaths: [] }
+    onApply(fingerprint(root, inScope))
     try {
       git(root, args, exec, { input: patch })
     } catch (error) {
@@ -417,7 +452,7 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
  * where `failure` is null or `{ errorKind, error }` for the job record and
  * `canceled` means `isCanceled()` turned true before the apply.
  */
-export async function finalizeScratchWrite({ dir, root, base, writeScope, patchPath, apply, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false }) {
+export async function finalizeScratchWrite({ dir, root, base, writeScope, patchPath, apply, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false, onApply, interrupted }) {
   let changes
   try {
     changes = collectScopedChanges({ dir, base, writeScope, exec })
@@ -447,7 +482,7 @@ export async function finalizeScratchWrite({ dir, root, base, writeScope, patchP
   if (inScope.length === 0) {
     return { scratchWrite: { ...common, applied: true, appliedPaths: [] }, diffStats: null, failure: null }
   }
-  const outcome = await applyScopedPatch({ root, patch, inScope, env, exec, waitMs, isCanceled })
+  const outcome = await applyScopedPatch({ root, patch, inScope, env, exec, waitMs, isCanceled, onApply, interrupted })
   if (outcome.canceled) {
     return {
       scratchWrite: { ...common, applied: false, appliedPaths: [], unappliedPaths: inScope, reason: 'job was canceled before the apply; nothing was applied' },
