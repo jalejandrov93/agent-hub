@@ -13,9 +13,9 @@ Objective: ship the approved Setup prototype with real data. Branch `feat/setup-
 
 ## Tasks
 
-- [ ] T1 (S2, S3, S4) — hub: `GET /api/routes`, removed models, pool holds, `longestQuietMs`, reopening decisions. Inline.
-- [ ] T2 (S1, S2, S5) — view model with tests, band, routes, Routing page. Inline.
-- [ ] T3 (S1, S3, S4, S5) — Accounts, Approvals, Preferences; old views removed. Inline.
+- [x] T1 (S2, S3, S4) — hub: `GET /api/routes`, removed models, pool holds, `longestQuietMs`, reopening decisions. Inline. Commits fa1156c, df65ba8.
+- [x] T2 (S1, S2, S5) — view model with tests, band, routes, Routing page. Inline. Commit b2cc63c.
+- [x] T3 (S1, S3, S4, S5) — Accounts, Approvals, Preferences; old views removed. Inline. Commit b2cc63c.
 - [ ] T4 (S6) — docs, full checks, browser check on real data, install.
 
 ## Log
@@ -23,3 +23,8 @@ Objective: ship the approved Setup prototype with real data. Branch `feat/setup-
 - L1 (2026-12-22) — User: "y haz artifact de las opciones de setup tambien para mejorarlas /superpowers:brainstorming /impeccable  que se ven muy simples"; then "sii me gusta aprovado".
 - Finding: `route("adversarial-review")` answers no model at all today. Its first step (agy claude-sonnet-4-6) is no longer listed, so the whole step is skipped, its parallel Copilot reviewer included. Removing the gone model must leave Copilot as the step.
 - Finding: the old Agents page sent `breakerReset` as a date, but the API only accepts `true`, so "Reset breaker" did nothing.
+
+- 2026-12-22 — Dashboard done. Checks: vitest 103/103, tsc clean, no new oxlint errors, hub suite 1983 pass and the 2 failures already on main. Browser check on real data with writes blocked: 1440, 720 and 390 px, light and dark, reduced motion, no console errors, no overflow.
+- 2026-12-22 — Found while testing: Undo was lost when the answered card unmounted before the save finished (mutate callbacks do not run then); the cards now await the promise.
+- 2026-12-22 — Risk: item 3 (router chain resolution and readTail are used by every delegation). Independent verifier launched; route() compared with the base commit.
+- 2026-12-22 — route() vs base on a copy of the real state: 48 cases (12 tasks; nothing changed, a model held, Copilot held, a model removed), 47 identical, the other is the new removal.
