@@ -207,6 +207,33 @@ export async function runVerification({
   }
 }
 
+// Output that proves the check itself never ran. "Cannot find module" is not
+// here on purpose: a broken import written by the agent prints the same text.
+const CHECK_NEVER_RAN = /(?:^|\n)[^\n]*\bsh: (?:\d+: |line \d+: )?[^\n]*not found|command not found|node_modules missing/
+
+/** 'passed' | 'failed' | 'could_not_check' for one runJobVerification check. */
+function checkOutcome(check) {
+  if (check.ok) return 'passed'
+  // Only argv checks are timed: an artifact/diff/schema check always ran.
+  const isCommand = typeof check.durationMs === 'number'
+  if (!isCommand) return 'failed'
+  // No exit code: it timed out or never started. 126/127: not executable/not found.
+  if (check.exitCode === null || check.exitCode === 126 || check.exitCode === 127) return 'could_not_check'
+  return CHECK_NEVER_RAN.test(check.outputTail ?? '') ? 'could_not_check' : 'failed'
+}
+
+/**
+ * Tell "the work is wrong" apart from "nobody knows" for a job's recorded
+ * `verification`. One real failure wins; null when nothing was asked or the
+ * checks were skipped. Pure, so it also reads records written before it existed.
+ */
+export function verificationOutcome(verification) {
+  if (!verification || verification.skipped || typeof verification.ok !== 'boolean') return null
+  if (verification.ok) return 'passed'
+  const outcomes = (verification.checks ?? []).map(checkOutcome)
+  return outcomes.includes('failed') ? 'failed' : 'could_not_check'
+}
+
 /**
  * D2 (agy-hub-verification): job-level verification for delegate/dispatch.
  * Unlike runVerification (a workflow node's `verify`, keyed to a

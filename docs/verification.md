@@ -45,7 +45,11 @@ delegate({
   "never ran" apart from "ran and failed."
 - A failing check **never** changes the job's own `status` (it stays `succeeded`) and never trips
   a circuit breaker — verification is a separate signal, not a job outcome.
-- The result — `{ ok, checks: [{ name, ok, exitCode, durationMs, outputTail }] }` — is recorded as
+- `verification.outcome` says what a non-`ok` result means: `failed` (at least one check really
+  failed) or `could_not_check` (nothing failed, but a command never ran: it timed out, was not
+  found, or `node_modules` is missing). "Cannot find module" counts as `failed`, because a broken
+  import written by the agent prints the same text. Either outcome also adds a `warnings` entry.
+- The result — `{ ok, outcome, checks: [{ name, ok, exitCode, durationMs, outputTail }] }` — is recorded as
   `verification` on the job record, and surfaced through `job_status`/`job_result`, the
   `job.finished` event (`verificationOk`, the overall boolean only — the full checks array stays
   on the record), and the dashboard's job detail view.

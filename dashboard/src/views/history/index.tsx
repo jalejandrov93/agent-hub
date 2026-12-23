@@ -248,7 +248,14 @@ export function HistoryView() {
       {
         key: "status",
         header: "Status",
-        cell: (job) => <StatusBadge kind="status" value={job.status} />,
+        cell: (job) => (
+          <div className="flex flex-wrap items-center gap-1">
+            <StatusBadge kind="status" value={job.status} />
+            {job.verification?.outcome === "failed" ? <Badge variant="destructive">checks failed</Badge> : null}
+            {job.verification?.outcome === "could_not_check" ? <Badge variant="outline">not checked</Badge> : null}
+            {job.noChanges ? <Badge variant="outline">no changes</Badge> : null}
+          </div>
+        ),
       },
       {
         key: "errorKind",

@@ -449,3 +449,26 @@ test('incremental index: keeps last good record when result.json is temporarily 
   assert.equal(res2.rows.length, 1, 'retains the last valid parsed record')
   assert.equal(res2.rows[0].tokensTotal, 42)
 })
+
+test('computeMetrics: hub-run check results get their own fields and leave verifiedRate/qualityScore (routing inputs) alone', async () => {
+  const home = tmpHome()
+  const env = { AGENT_HUB_HOME: home }
+  const { computeMetrics } = await freshMetrics()
+  const base = { agent: 'agy', model: 'm', mode: 'write', status: 'succeeded', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:01:00.000Z' }
+  const verification = (ok, exitCode) => ({ ok, checks: [{ name: 'c', ok, exitCode, durationMs: 1, outputTail: '' }] })
+  writeJob(home, { ...base, jobId: 'p1', verification: verification(true, 0) })
+  writeJob(home, { ...base, jobId: 'p2', verification: verification(true, 0) })
+  writeJob(home, { ...base, jobId: 'f1', verification: verification(false, 1) })
+  writeJob(home, { ...base, jobId: 'u1', verification: verification(false, 127) })
+  writeJob(home, { ...base, jobId: 's1', status: 'failed', verification: { ok: null, checks: [], skipped: true } })
+  writeJob(home, { ...base, jobId: 'n1' })
+
+  const [row] = computeMetrics({ env, groupBy: ['agent', 'model'] }).rows
+  assert.equal(row.checksPassed, 2)
+  assert.equal(row.checksFailed, 1)
+  assert.equal(row.checksInconclusive, 1)
+  assert.equal(row.checksPassRate, 0.6667)
+  assert.equal(row.verifiedRate, null)
+  assert.equal(row.qualityScore, null)
+  assert.ok(MetricsRow.safeParse(row).success)
+})

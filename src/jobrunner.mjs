@@ -27,7 +27,7 @@ import {
   computeChangedFilesMismatch as defaultComputeChangedFilesMismatch,
 } from './diffstats.mjs'
 import { readHandoff as defaultReadHandoff } from './context.mjs'
-import { normalizeVerifyCheck, runJobVerification as defaultRunJobVerification } from './verify.mjs'
+import { normalizeVerifyCheck, runJobVerification as defaultRunJobVerification, verificationOutcome } from './verify.mjs'
 import { readDiscovery as defaultReadDiscovery } from './discovery.mjs'
 import { validateVariant as defaultValidateVariant } from './catalog.mjs'
 
@@ -1110,6 +1110,11 @@ async function finishJob({
     } catch (err) {
       verification = { ok: false, checks: [], reason: `verification crashed: ${String(err?.message ?? err)}` }
     }
+    const outcome = verificationOutcome(verification)
+    if (outcome) verification = { ...verification, outcome }
+    const notOk = (verification?.checks ?? []).filter((c) => !c.ok).map((c) => c.name).join(', ')
+    if (outcome === 'failed') appendWarning(jobId, `the job finished but its checks failed: ${notOk}`, env)
+    if (outcome === 'could_not_check') appendWarning(jobId, `the job finished but its checks could not run${notOk ? `: ${notOk}` : ''}; its result is unknown`, env)
   }
 
   updateResult(

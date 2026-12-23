@@ -307,6 +307,10 @@ Each row also carries the quality/cost/latency intelligence:
   soon as the judge decides.
 - `revisionTotal` / `revisionAvg` and `retryCount` — how much rework a pair
   needed (integer `revision` values; jobs with `attempt > 1`).
+- `checksPassed` / `checksFailed` / `checksInconclusive` / `checksPassRate` —
+  hub-run `verify` checks (docs/verification.md), read from each job record.
+  They are kept apart from `verifiedRate` and `qualityScore` and never affect
+  routing: a failing check may predate the job.
 - `qualityScore` — `10 * verifiedRate` rounded to one decimal, and `null` when
   there is no verification evidence. Quality is only claimed when it was
   measured; an unverified agent is shown as unknown (`unverified` in the

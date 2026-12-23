@@ -745,3 +745,23 @@ test('runJobVerification: a non-argv check (artifact) still runs via the shared 
   assert.deepEqual(result.checks[0], { name: 'evidence', ok: true, exitCode: null, durationMs: null, outputTail: null })
 })
 
+
+// truthful-results S3: "the code failed" and "the check could not run" are different answers.
+test('verificationOutcome: separates failed checks from checks that could not run', async () => {
+  const { verificationOutcome } = await import('../src/verify.mjs')
+  const check = (over) => ({ name: 'c', ok: false, exitCode: 1, durationMs: 5, outputTail: '', ...over })
+  const outcome = (...checks) => verificationOutcome({ ok: checks.every((c) => c.ok), checks })
+  assert.equal(verificationOutcome(null), null)
+  assert.equal(verificationOutcome({ ok: null, checks: [], skipped: true }), null)
+  assert.equal(outcome(check({ ok: true, exitCode: 0 })), 'passed')
+  assert.equal(outcome(check({ outputTail: '3 errors' })), 'failed')
+  assert.equal(outcome(check({ exitCode: null })), 'could_not_check', 'timed out or never started')
+  assert.equal(outcome(check({ exitCode: 127 })), 'could_not_check')
+  assert.equal(outcome(check({ outputTail: 'sh: 1: tsc: not found\n' })), 'could_not_check')
+  assert.equal(outcome(check({ outputTail: 'WARN Local package.json exists, but node_modules missing, did you mean to install?' })), 'could_not_check')
+  assert.equal(outcome(check({ outputTail: "error TS2307: Cannot find module '@/new-file'" })), 'failed', 'may be a broken import by the agent')
+  assert.equal(outcome(check({ exitCode: null, durationMs: null })), 'failed', 'artifact/diff/schema checks have no exit code')
+  assert.equal(outcome(check({ exitCode: 127 }), check({ outputTail: 'AssertionError' })), 'failed', 'one real failure wins')
+  assert.equal(outcome(check({ ok: true, exitCode: 0 }), check({ exitCode: 127 })), 'could_not_check')
+  assert.equal(verificationOutcome({ ok: false, checks: [], reason: 'verification crashed: x' }), 'could_not_check')
+})

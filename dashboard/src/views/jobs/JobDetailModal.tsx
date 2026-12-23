@@ -33,8 +33,9 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
 function VerificationSection({ verification }: { verification: Job["verification"] }) {
   if (!verification) return null
 
-  const overallLabel = verification.skipped ? "Skipped" : verification.ok ? "Passed" : "Failed"
-  const overallVariant = verification.skipped ? "secondary" : verification.ok ? "outline" : "destructive"
+  const unknown = verification.outcome === "could_not_check"
+  const overallLabel = verification.skipped ? "Skipped" : verification.ok ? "Passed" : unknown ? "Could not run" : "Failed"
+  const overallVariant = verification.skipped || unknown ? "secondary" : verification.ok ? "outline" : "destructive"
 
   return (
     <>
