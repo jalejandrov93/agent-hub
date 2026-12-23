@@ -1,16 +1,17 @@
 import fs from 'node:fs'
 import { adapterFor as defaultAdapterFor } from './adapters/index.mjs'
 import { KILL_GRACE_S } from './config.mjs'
-import { appendEvent } from './eventlog.mjs'
-import { appendWarning, finishJob } from './jobrunner.mjs'
+import { readJsonSafe } from './fsutil.mjs'
+import { beforePath, failUnfinished, finishJob } from './jobrunner.mjs'
 import { listJobs, updateResult } from './jobstore.mjs'
 import { killProcessGroup } from './process.mjs'
-import { identify, isRunning } from './process-identity.mjs'
+import { identify, isRunning, ownsGroup } from './process-identity.mjs'
+import { snapshotFromJson } from './readguard.mjs'
 import { removeScratchCopy } from './scratchcopy.mjs'
 
 /**
- * Jobs outlive the hub process that started them: the agent writes straight to
- * its log file, so closing the session does not stop it. Whichever hub process
+ * Jobs outlive the hub process that started them: the agent's output goes to a
+ * logger process instead of through the hub, so closing the session does not stop it. Whichever hub process
  * notices first takes the job over and finishes it as its own hub would have.
  */
 
@@ -45,22 +46,42 @@ function strictAdapter(adapter) {
   }
 }
 
+function readBefore(jobId, env) {
+  const { snapshot, scratchSnapshot } = readJsonSafe(beforePath(jobId, env), {})
+  return { snapshot: snapshotFromJson(snapshot), scratchSnapshot: snapshotFromJson(scratchSnapshot) }
+}
+
 async function finishAdopted(job, { env, timedOut, adapterFor }) {
   const { jobId, agent, model, cwd, title, mode } = job
-  const scratchDir = job.isolation?.dir ?? job.owner.scratch?.dir
+  const copy = job.owner.scratch && fs.existsSync(job.owner.scratch.dir) ? { ...job.owner.scratch, cwd: job.owner.scratch.cwd ?? job.owner.scratch.dir } : null
   const writeCopy = job.scratchBase ? { ...job.owner.scratch, base: job.scratchBase, writeScope: job.writeScope } : null
+  const adapter = adapterFor(agent)
   try {
-    if (mode === 'read' && !scratchDir) {
-      appendWarning(jobId, 'the hub that started this job stopped, so it was not checked whether the agent changed files', env)
-    }
-    await finishJob({ jobId, agent, model, cwd, title, adapter: strictAdapter(adapterFor(agent)), mode, env, timedOut, taskType: job.taskType ?? null, writeCopy })
+    await finishJob({
+      jobId, agent, model, cwd, title, mode, env, timedOut, writeCopy,
+      taskType: job.taskType ?? null,
+      // Changes already applied mean its own hub saw the agent succeed.
+      adapter: job.scratchWrite?.applied ? adapter : strictAdapter(adapter),
+      ...readBefore(jobId, env),
+      scratch: mode === 'read' ? copy : null,
+      // Not a failure: the caller may have edited files since the agent ended.
+      readGuardLevel: 'warn',
+    })
   } catch (error) {
-    const message = `could not finish a job whose hub stopped: ${String(error?.message ?? error)}`
-    updateResult(jobId, { status: 'failed', errorKind: 'orphaned', error: message }, env)
-    appendEvent({ kind: 'job.failed', agent, model, cwd, title, jobId, errorKind: 'orphaned', summary: message }, { env })
+    failUnfinished(jobId, error, env)
     if (writeCopy) return // rescueWriterCopies() still needs the copy
   }
-  if (scratchDir && fs.existsSync(scratchDir)) removeScratchCopy({ dir: scratchDir })
+  if (copy) removeScratchCopy({ dir: copy.dir })
+}
+
+/** The agent, or something it left working in the background. */
+const isWorking = (owner) => isRunning(owner.agent) || isRunning(owner.logger)
+
+async function stopAgent(owner, killFn) {
+  if (ownsGroup(owner.agent)) await killFn(owner.agent.pid)
+  // What it had to say is written once the logger ends.
+  for (let i = 0; i < 50 && isRunning(owner.logger); i++) await new Promise((resolve) => setTimeout(resolve, 100))
+  if (isRunning(owner.logger)) process.kill(owner.logger.pid, 'SIGTERM')
 }
 
 /**
@@ -72,13 +93,13 @@ export async function finishAbandonedJobs({ env = process.env, now = Date.now(),
   const finished = []
   for (const { jobId, status, owner, timeoutS } of listJobs(env)) {
     if (status !== 'running' || !owner || isRunning(owner.hub)) continue
-    const alive = isRunning(owner.agent)
+    const alive = isWorking(owner)
     const overdue = timeoutS > 0 && now - Date.parse(owner.at) > (timeoutS + KILL_GRACE_S) * 1000
     if (alive && !overdue) continue
     try {
       const job = claim(jobId, env)
       if (!job) continue
-      if (alive) await killFn(owner.agent.pid)
+      if (alive) await stopAgent(owner, killFn)
       await finishAdopted(job, { env, timedOut: alive, adapterFor })
       finished.push(jobId)
     } catch (error) {

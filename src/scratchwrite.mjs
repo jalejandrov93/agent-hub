@@ -375,9 +375,11 @@ export function parseConflictPaths(stderr) {
 /**
  * Apply `patch` to the working tree of `root` (no --index/--cached: the
  * caller's index, refs and config are never touched). `git apply` is all or
- * nothing; `--check` runs first so a conflict can name its paths.
+ * nothing; `--check` runs first so a conflict can name its paths. `onApply`
+ * runs right before the tree is touched. `interrupted` says an earlier process
+ * got that far and died, so the patch may be in the tree already.
  */
-export async function applyScopedPatch({ root, patch, inScope, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false }) {
+export async function applyScopedPatch({ root, patch, inScope, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false, onApply = () => {}, interrupted = false }) {
   const lock = await acquireApplyLock({ root, env, ...(waitMs != null ? { waitMs } : {}) })
   if (!lock.acquired) return { ok: false, errorKind: 'locked', error: lock.reason, conflictPaths: [] }
   try {
@@ -385,6 +387,14 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
     // under the lock, right before touching the caller's tree.
     if (isCanceled()) return { ok: false, canceled: true, conflictPaths: [] }
     const args = ['apply', '--binary', '--whitespace=nowarn']
+    if (interrupted) {
+      try {
+        git(root, [...args, '--reverse', '--check'], exec, { input: patch })
+        return { ok: true }
+      } catch {
+        // not there, or changed since
+      }
+    }
     try {
       git(root, [...args, '--check'], exec, { input: patch })
     } catch (error) {
@@ -393,11 +403,12 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
       return {
         ok: false,
         errorKind: 'apply_conflict',
-        error: `the in-scope patch does not apply to the caller's current tree; nothing was applied. Conflicting paths: ${conflictPaths.join(', ')}`,
+        error: `the in-scope patch does not apply to the caller's current tree; ${interrupted ? 'the hub stopped while applying it, so part of it may be there' : 'nothing was applied'}. Conflicting paths: ${conflictPaths.join(', ')}`,
         conflictPaths,
       }
     }
     if (isCanceled()) return { ok: false, canceled: true, conflictPaths: [] }
+    onApply()
     try {
       git(root, args, exec, { input: patch })
     } catch (error) {
@@ -417,7 +428,7 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
  * where `failure` is null or `{ errorKind, error }` for the job record and
  * `canceled` means `isCanceled()` turned true before the apply.
  */
-export async function finalizeScratchWrite({ dir, root, base, writeScope, patchPath, apply, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false }) {
+export async function finalizeScratchWrite({ dir, root, base, writeScope, patchPath, apply, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false, onApply, interrupted }) {
   let changes
   try {
     changes = collectScopedChanges({ dir, base, writeScope, exec })
@@ -447,7 +458,7 @@ export async function finalizeScratchWrite({ dir, root, base, writeScope, patchP
   if (inScope.length === 0) {
     return { scratchWrite: { ...common, applied: true, appliedPaths: [] }, diffStats: null, failure: null }
   }
-  const outcome = await applyScopedPatch({ root, patch, inScope, env, exec, waitMs, isCanceled })
+  const outcome = await applyScopedPatch({ root, patch, inScope, env, exec, waitMs, isCanceled, onApply, interrupted })
   if (outcome.canceled) {
     return {
       scratchWrite: { ...common, applied: false, appliedPaths: [], unappliedPaths: inScope, reason: 'job was canceled before the apply; nothing was applied' },

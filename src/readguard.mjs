@@ -106,6 +106,11 @@ export function takeSnapshot(cwd, { exec = execFileSync, env = process.env } = {
   return { root, head, entries }
 }
 
+/** A snapshot as JSON and back, so another process can compare against it. */
+export const snapshotToJson = (snapshot) =>
+  snapshot && { ...snapshot, entries: snapshot.entries instanceof Map ? [...snapshot.entries] : snapshot.entries }
+export const snapshotFromJson = (json) => (json ? { ...json, entries: Array.isArray(json.entries) ? new Map(json.entries) : json.entries } : null)
+
 function entryCount(entries) {
   return entries.truncated ? entries.count : entries.size
 }

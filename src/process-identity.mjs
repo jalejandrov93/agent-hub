@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 
 /**
- * Which process a pid meant when it was written down. Pids are reused, so on
- * Linux the start time goes with it. Elsewhere the pid alone has to do.
+ * Which process a pid meant when it was written down. Pids are reused, so the
+ * start time goes with it.
  */
 
 function stat(pid) {
@@ -11,6 +12,17 @@ function stat(pid) {
     // The command name may hold spaces and parentheses: read after the last one.
     const fields = text.slice(text.lastIndexOf(')') + 2).split(' ')
     return { state: fields[0], started: fields[19] }
+  } catch {
+    return fs.existsSync('/proc/self/stat') ? null : statWithPs(pid)
+  }
+}
+
+/** For systems without /proc, such as macOS. */
+export function statWithPs(pid) {
+  try {
+    const line = execFileSync('ps', ['-o', 'stat=', '-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { PATH: process.env.PATH, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    const [state, ...started] = line.split(/\s+/)
+    return started.length ? { state: state[0], started: started.join(' ') } : null
   } catch {
     return null
   }
@@ -31,4 +43,9 @@ export function isRunning(identity) {
   const now = stat(identity.pid)
   if (!now) return true
   return now.state !== 'Z' && (!identity.started || identity.started === now.started)
+}
+
+/** Whether signalling the group this process led cannot reach a stranger that got its pid. */
+export function ownsGroup(identity) {
+  return isRunning(identity) || !isRunning({ pid: identity?.pid, started: null })
 }

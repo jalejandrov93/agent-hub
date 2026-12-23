@@ -35,6 +35,21 @@ export function spawnDetached(cmd, args, opts = {}) {
   return child
 }
 
+/**
+ * A process of its own that appends whatever it is sent to `fd`. The agent
+ * writes to it instead of to the hub, so both outlive the hub. It ends when
+ * the last process holding `stdin` does, background children included. Handing
+ * out `fd` itself would be simpler, but `> /dev/stderr` would empty the log.
+ * Returns null when it cannot be started.
+ */
+export function startLogger(fd) {
+  const logger = spawn('cat', [], { cwd: '/', env: { PATH: process.env.PATH }, detached: true, stdio: ['pipe', fd, fd] })
+  logger.on('error', () => {})
+  if (!logger.pid) return null
+  const closed = new Promise((resolve) => logger.on('close', resolve))
+  return { pid: logger.pid, stdin: logger.stdin, closed }
+}
+
 function isAlive(pid) {
   try {
     process.kill(pid, 0)
@@ -95,7 +110,7 @@ export async function killProcessGroup(pgid, { graceMs = DEFAULT_KILL_GRACE_MS }
  * actually stops server-side work instead of leaving it running after the
  * local client is gone.
  */
-export function runWithTimeout(child, { timeoutMs, killGraceMs = DEFAULT_KILL_GRACE_MS, onStdout, onStderr } = {}) {
+export function runWithTimeout(child, { timeoutMs, killGraceMs = DEFAULT_KILL_GRACE_MS, onStdout, onStderr, until = null } = {}) {
   const pgid = child.pid
   let timedOut = false
   let timer = null
@@ -106,7 +121,10 @@ export function runWithTimeout(child, { timeoutMs, killGraceMs = DEFAULT_KILL_GR
   const exitPromise = new Promise((resolve) => {
     // 'close' (not 'exit') so every buffered stdout/stderr 'data' event has
     // already fired before callers read back what onStdout/onStderr wrote.
-    child.on('close', (code, signal) => {
+    // `until` is the logger's end, which plays the same part when the output
+    // does not come through here. The timeout keeps counting meanwhile.
+    child.on('close', async (code, signal) => {
+      await until
       if (timer) clearTimeout(timer)
       resolve({ code, signal, timedOut })
     })

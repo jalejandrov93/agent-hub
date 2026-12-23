@@ -1,17 +1,17 @@
 import fs from 'node:fs'
 import { createQuietMeter } from './quiet-meter.mjs'
-import { identify } from './process-identity.mjs'
-import { spawnDetached, runWithTimeout as defaultRunWithTimeout, killProcessGroup, runCommand as defaultRunCommand } from './process.mjs'
+import { identify, ownsGroup } from './process-identity.mjs'
+import { spawnDetached, startLogger, runWithTimeout as defaultRunWithTimeout, killProcessGroup, runCommand as defaultRunCommand } from './process.mjs'
 import path from 'node:path'
 import { createJob, updateResult, appendStdout, stdoutPath, responsePath, readResult } from './jobstore.mjs'
 import { appendEvent } from './eventlog.mjs'
 import { adapterFor as defaultAdapterFor } from './adapters/index.mjs'
-import { checkWriteAllowed, acquireWriteLock, releaseWriteLock, heartbeatWriteLock, recordLockWriter, LEASE_TTL_MS_DEFAULT, adoptWriteLock } from './worktree.mjs'
+import { checkWriteAllowed, acquireWriteLock, releaseWriteLock, heartbeatWriteLock, recordLockWriters, LEASE_TTL_MS_DEFAULT, adoptWriteLock } from './worktree.mjs'
 import { resolveVariant, KILL_GRACE_S, SANDBOX } from './config.mjs'
 import { resolveSandboxProfile, filterEnv, sandboxTelemetry } from './sandbox.mjs'
 import { resolveEffectiveTimeoutS as defaultResolveEffectiveTimeoutS } from './timeouts.mjs'
 import { selectLearnings as defaultSelectLearnings, augmentTask as defaultAugmentTask } from './learnings.mjs'
-import { takeSnapshot as defaultTakeSnapshot, diffSnapshots as defaultDiffSnapshots, formatViolation as defaultFormatViolation } from './readguard.mjs'
+import { takeSnapshot as defaultTakeSnapshot, diffSnapshots as defaultDiffSnapshots, formatViolation as defaultFormatViolation, snapshotToJson } from './readguard.mjs'
 import { assertOutput, appendReviewInstruction } from './review-output.mjs'
 import { assertIsolation, resolveReadIsolation, createScratchCopy as defaultCreateScratchCopy, removeScratchCopy as defaultRemoveScratchCopy } from './scratchcopy.mjs'
 import { assertWriteScope, rewriteCheckoutPaths, recordScratchBase as defaultRecordScratchBase, finalizeScratchWrite as defaultFinalizeScratchWrite } from './scratchwrite.mjs'
@@ -657,12 +657,18 @@ export function startJob({
 
   const resolved = dropScratchOnThrow(() => resolveAgyCommand({ profile: effectiveProfile, agyCmd: adapter.cmd, agyArgv: argv }))
 
-  // The agent writes straight to the log file, not through this process, so it
-  // keeps working and its output is kept when this process ends (see adopt.mjs).
+  // For a hub that has to finish this job in our place (see adopt.mjs).
+  if (snapshot || scratchSnapshot) {
+    optional(() => fs.writeFileSync(beforePath(job.jobId, env), JSON.stringify({ snapshot: snapshotToJson(snapshot), scratchSnapshot: snapshotToJson(scratchSnapshot) })))
+  }
+
+  // The output does not go through this process, so the agent keeps working and
+  // its answer is kept when this process ends.
   const logFd = dropScratchOnThrow(() => fs.openSync(stdoutPath(job.jobId, env), 'a'))
+  const logger = startLogger(logFd)
   let child
   try {
-    child = spawn(resolved.cmd, resolved.args, { cwd: spawnCwd, env: childEnv, stdin, stdio: [typeof stdin === 'string' ? 'pipe' : 'ignore', logFd, logFd] })
+    child = spawn(resolved.cmd, resolved.args, { cwd: spawnCwd, env: childEnv, stdin, ...(logger ? { stdio: [typeof stdin === 'string' ? 'pipe' : 'ignore', logger.stdin, logger.stdin] } : {}) })
   } catch (error) {
     updateResult(job.jobId, { status: 'failed', errorKind: 'crash', error: String(error?.message ?? error) }, env)
     appendEvent({ kind: 'job.failed', agent, model, cwd, title, jobId: job.jobId, errorKind: 'crash', taskType, summary: String(error?.message ?? error), harness: harness ?? null, waitMode: waitMode ?? null, profile: effectiveProfile, profileStatus: effectiveProfileStatus }, { env })
@@ -671,13 +677,16 @@ export function startJob({
     return { job: readResult(job.jobId, env), done: Promise.resolve() }
   } finally {
     fs.closeSync(logFd)
+    // Only the agent may keep it open. Not end(), which would close it for the agent too.
+    logger?.stdin.destroy()
   }
 
   const owner = {
     hub: identify(process.pid),
     agent: identify(child.pid ?? 0),
+    ...(logger ? { logger: identify(logger.pid) } : {}),
     at: new Date().toISOString(),
-    ...(scratch ? { scratch: { dir: scratch.dir, root: scratch.root } } : {}),
+    ...(scratch ? { scratch: { dir: scratch.dir, root: scratch.root, cwd: scratch.cwd } } : {}),
   }
   updateResult(job.jobId, { status: 'running', pid: child.pid, pgid: child.pid, owner }, env)
   const sandbox = sandboxTelemetry(childEnv, process.env, sandboxProfile)
@@ -688,7 +697,7 @@ export function startJob({
   active.set(job.jobId, { pgid: child.pid, leaseToken, adapter, runCommandFn, profile: effectiveProfile })
   if (mode === 'write' && !scratchWriter) {
     // Keeps the folder locked while the agent runs, even without this process.
-    recordLockWriter({ cwd, token: leaseToken, writer: owner.agent, env })
+    recordLockWriters({ cwd, token: leaseToken, writers: [owner.agent, owner.logger].filter(Boolean), env })
     startHeartbeat({ jobId: job.jobId, cwd, token: leaseToken, ttlMs: leaseTtlMs, env })
   }
 
@@ -715,13 +724,22 @@ export function startJob({
     timeoutMs: (effectiveTimeoutS + KILL_GRACE_S) * 1000,
     onStdout: onOutput,
     onStderr: onOutput,
+    until: child.stdout ? null : logger?.closed,
   })
 
+  let keepCopy = false
   const done = exitPromise
     .then(({ code, timedOut }) => {
       if (growthTimer) markGrowth()
       recordLongestQuiet(job.jobId, quiet, env)
       return finishJob({ jobId: job.jobId, agent, model, cwd, title, adapter, mode, env, timedOut, exitCode: code, taskType, snapshot, readGuardLevel: readIsolation?.guard ?? 'strict', scratch, scratchSnapshot, takeSnapshotFn, diffSnapshotsFn, formatViolationFn, harness, waitMode, runCommandFn, profile: effectiveProfile, profileStatus: effectiveProfileStatus, recordQuotaExhaustionFn, recordQuotaMarkFn, diffBase, verify: normalizedVerify, runJobVerificationFn, writeCopy, callerSnapshot, finalizeScratchWriteFn })
+    })
+    .catch((error) => {
+      // Nobody else closes a job whose hub is alive. Its unsaved changes are
+      // left for rescueWriterCopies().
+      keepCopy = Boolean(writeCopy)
+      failUnfinished(job.jobId, error, env)
+      throw error
     })
     .finally(() => {
       if (growthTimer) clearInterval(growthTimer)
@@ -731,10 +749,24 @@ export function startJob({
       // by another holder, the stale token no longer matches and this
       // correctly no-ops instead of deleting the new holder's lease.
       if (mode === 'write' && !scratchWriter) releaseWriteLock({ cwd, token: leaseToken, jobId: job.jobId, env })
-      if (scratch) removeScratchCopyFn({ root: scratch.root, dir: scratch.dir })
+      if (scratch && !keepCopy) removeScratchCopyFn({ root: scratch.root, dir: scratch.dir })
     })
 
   return { job: readResult(job.jobId, env), done }
+}
+
+/** Where a running job keeps how its folders looked before it started. */
+export const beforePath = (jobId, env) => path.join(path.dirname(stdoutPath(jobId, env)), 'before.json')
+
+/** Close a job whose result could not be saved. */
+export function failUnfinished(jobId, cause, env) {
+  const error = `the job ended but its result could not be saved: ${String(cause?.message ?? cause)}`
+  let failed = false
+  const job = updateResult(jobId, (cur) => {
+    failed = cur.status === 'running'
+    return failed ? { status: 'failed', errorKind: 'crash', error } : {}
+  }, env)
+  if (failed) appendEvent({ kind: 'job.failed', agent: job.agent, model: job.model, cwd: job.cwd, title: job.title, jobId, errorKind: 'crash', summary: error }, { env })
 }
 
 /** Informational only: a reading that cannot be saved must not keep the job from finishing. */
@@ -998,6 +1030,9 @@ export async function finishJob({
       // A cancel can land after the agent exits, while this waits for the
       // apply lock: re-checked under the lock right before `git apply`.
       isCanceled: () => readResult(jobId, env).status === 'canceled',
+      // If this process dies during the apply, the next one must not apply it again.
+      onApply: () => updateResult(jobId, { scratchApplyStarted: true }, env),
+      interrupted: current.scratchApplyStarted === true,
     })
 
   const error = adapter.classifyError(stdout, { timedOut, code: exitCode })
@@ -1111,7 +1146,11 @@ export async function finishJob({
   let finalDiffStats = diffStats
   let scratchWrite = null
   if (writeCopy) {
-    const outcome = await finalizeWriteCopy(true)
+    const outcome = current.scratchWrite?.applied
+      ? { scratchWrite: current.scratchWrite, diffStats: current.diffStats ?? null, failure: null }
+      : await finalizeWriteCopy(true)
+    // Saved now, not with the final status: the checks below can take minutes.
+    if (outcome.scratchWrite.applied) updateResult(jobId, { scratchWrite: outcome.scratchWrite, ...(outcome.diffStats ? { diffStats: outcome.diffStats } : {}) }, env)
     scratchWrite = outcome.scratchWrite
     finalDiffStats = outcome.diffStats
     // cancelJob already finalized the record as canceled: only attach what
@@ -1265,7 +1304,7 @@ export async function cancelJob(
   }
 
   const entry = active.get(jobId)
-  const pgid = entry?.pgid ?? result.pgid
+  const pgid = entry?.pgid ?? (result.owner && !ownsGroup(result.owner.agent) ? null : result.pgid)
   stopHeartbeat(jobId)
   if (pgid) {
     await killProcessGroup(pgid, {})

@@ -89,7 +89,7 @@ function normalizeTtlMs(ttlMs) {
  * chosen instant instead of wall-clock; it defaults to the real clock. */
 function isHolderStale(holder, nowMs = Date.now()) {
   // An agent that is still writing keeps the folder, whatever its hub does.
-  if (holder.writer && isRunning(holder.writer)) return false
+  if (holder.writers?.some((writer) => writer.started && isRunning(writer))) return false
   if (!isPidAlive(holder.pid)) return true
   if (holder.expiresAt) return nowMs >= new Date(holder.expiresAt).getTime()
   return false
@@ -273,13 +273,13 @@ export function heartbeatWriteLock({ cwd, token, env = process.env, ttlMs = LEAS
   return true
 }
 
-/** Note the agent process that writes under this lease (see isHolderStale). */
-export function recordLockWriter({ cwd, token, writer, env = process.env }) {
+/** Note the processes that write under this lease (see isHolderStale). */
+export function recordLockWriters({ cwd, token, writers, env = process.env }) {
   const file = lockFilePath(cwd, env)
   try {
     const holder = JSON.parse(fs.readFileSync(file, 'utf8'))
     if (holder.token !== token) return false
-    writeHolderAtomic(file, { ...holder, writer })
+    writeHolderAtomic(file, { ...holder, writers })
     return true
   } catch {
     return false
