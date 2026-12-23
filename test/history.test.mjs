@@ -170,6 +170,11 @@ test('a crashed writer copy is saved as a patch before anything removes it', () 
     assert.equal(fs.existsSync(copy.dir), true)
     assert.equal(fs.existsSync(readCopy.dir), false)
 
+    // The copy of a job that was deleted already: looking at it must not bring its folder back.
+    fs.mkdirSync(path.join(env.AGENT_HUB_HOME, 'scratch', 'deleted-job'))
+    rescueWriterCopies({ env })
+    assert.equal(fs.existsSync(path.join(env.AGENT_HUB_HOME, 'runs', 'deleted-job')), false)
+
     // Just ended: the hub that ran it may still be saving the changes itself.
     const ended = readResult(id, env).updatedAt
     assert.deepEqual(rescueWriterCopies({ env, now: Date.parse(ended) + 60_000 }), [])
