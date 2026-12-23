@@ -25,7 +25,7 @@ test('agent-hub worktrees says what each worktree holds and removes nothing', ()
     git(base, 'init', '-q', '--bare', 'remote.git')
     git(repo, 'remote', 'add', 'origin', path.join(base, 'remote.git'))
     git(repo, 'push', '-q', 'origin', 'main')
-    const names = ['spare', 'dirty', 'unpushed', 'secret', 'fresh', 'busy', 'locked']
+    const names = ['spare', 'dirty', 'unpushed', 'secret', 'fresh', 'busy', 'locked', 'leftover']
     const dir = Object.fromEntries(names.map((name) => [name, path.join(base, `wt-${name}`)]))
     for (const name of names) git(repo, 'worktree', 'add', '-q', '-b', name, dir[name])
     fs.mkdirSync(path.join(dir.spare, 'node_modules'))
@@ -34,6 +34,9 @@ test('agent-hub worktrees says what each worktree holds and removes nothing', ()
     git(dir.unpushed, 'commit', '-q', '--allow-empty', '-m', 'only here')
     fs.writeFileSync(path.join(dir.secret, '.env'), 'A=1')
     git(repo, 'worktree', 'lock', dir.locked)
+    // Its .git went away and a folder stayed, inside another repository: git would answer about that one.
+    git(base, 'init', '-q')
+    fs.rmSync(path.join(dir.leftover, '.git'))
     for (const name of names) if (name !== 'fresh') fs.utimesSync(dir[name], old, old)
     const { jobId } = createJob({ agent: 'agy', model: 'm', task: 't', cwd: dir.busy, mode: 'read', env })
     updateResult(jobId, { status: 'running' }, env)
@@ -43,6 +46,7 @@ test('agent-hub worktrees says what each worktree holds and removes nothing', ()
     assert.deepEqual(Object.keys(rows).sort(), [...names].sort())
     assert.deepEqual(Object.fromEntries(names.map((name) => [name, rows[name].holds])), {
       spare: [],
+      leftover: ['not a worktree any more, only files left behind'],
       dirty: ['1 uncommitted file(s)'],
       unpushed: ['1 commit(s) not pushed'],
       secret: ['local files: .env'],
@@ -55,7 +59,7 @@ test('agent-hub worktrees says what each worktree holds and removes nothing', ()
 
     const text = cli()
     assert.match(text, /Nothing would be lost with these 1 /)
-    assert.match(text, /Keep these 6 /)
+    assert.match(text, /Keep these 7 /)
     for (const name of names) assert.equal(fs.existsSync(dir[name]), true)
     assert.throws(() => cli('remove'), (error) => error.status === 1 && /Usage/.test(error.stderr))
   } finally { closeDb(env) }
