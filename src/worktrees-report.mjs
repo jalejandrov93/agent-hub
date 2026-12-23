@@ -9,13 +9,13 @@ import { parseWorktreePorcelain } from './workGraph.mjs'
 
 /**
  * What the worktrees of the repositories agents worked in hold, and how much
- * disk they use. Read-only: it never removes a worktree, it says which ones
+ * disk removing them would free. Read-only: it never removes a worktree, it says which ones
  * would lose nothing.
  */
 
 const run = promisify(execFile)
 const IDLE_MS = 7 * 24 * 60 * 60 * 1000
-/** Nearly all the time goes to du waiting for the disk. */
+/** Nearly all the time goes to find waiting for the disk. */
 const PARALLEL = Math.min(8, os.availableParallelism())
 /** Folders a build or an install makes again. */
 const REBUILT = ['node_modules', '.next', '.turbo', 'dist', 'build', 'target', '.venv', '.codegraph']
@@ -29,19 +29,29 @@ async function git(cwd, ...args) {
   }
 }
 
+/** Prints the 512-byte blocks and the path of what `find` selects. */
+const PRINT_BLOCKS = process.platform === 'linux' ? ['-printf', '%b %p\\n'] : ['-exec', 'stat', '-f', '%b %N', '{}', '+']
+
 /**
- * Disk use of a worktree and of its rebuilt folders, in bytes; nulls when it
- * cannot be measured. du counts a file once per run, so naming the rebuilt
- * folders first measures both in a single pass.
+ * What removing a worktree would free, and how much of that is in folders made
+ * again by a build, in bytes; nulls when it cannot be measured. A file with
+ * more links also lives elsewhere, as pnpm's packages do in its store, so
+ * removing the worktree does not free it.
  */
 async function diskUse(root) {
-  const rebuilt = rebuiltFolders(root)
   try {
-    const { stdout } = await run('du', ['-sk', '--', ...rebuilt, root], { timeout: 300_000 })
-    const sizes = stdout.trim().split('\n').map((line) => Number(line.split('\t')[0]) * 1024)
-    const rest = sizes.pop()
-    const rebuiltBytes = sizes.reduce((total, size) => total + size, 0)
-    return { bytes: rest + rebuiltBytes, rebuiltBytes }
+    const { stdout } = await run('find', [root, '(', '-type', 'd', '-o', '-links', '1', ')', ...PRINT_BLOCKS], { timeout: 300_000, maxBuffer: 512 * 1024 * 1024 })
+    let bytes = 0
+    let rebuiltBytes = 0
+    for (const line of stdout.split('\n')) {
+      const [, blocks, file] = /^(\d+) (.*)$/.exec(line) ?? []
+      if (!blocks) continue
+      const size = Number(blocks) * 512
+      bytes += size
+      // At the top and one or two levels down, as in a monorepo.
+      if (file.slice(root.length + 1).split('/', 3).some((name) => REBUILT.includes(name))) rebuiltBytes += size
+    }
+    return { bytes, rebuiltBytes }
   } catch {
     return { bytes: null, rebuiltBytes: null }
   }
@@ -57,24 +67,6 @@ function jobFolders(env) {
     // no history yet, or a damaged line: the live jobs are enough
   }
   return [...folders].filter((dir) => dir && fs.existsSync(dir))
-}
-
-/** Rebuilt folders at the top and one or two levels down, as in a monorepo. */
-function rebuiltFolders(root, depth = 2) {
-  const found = []
-  let entries = []
-  try {
-    entries = fs.readdirSync(root, { withFileTypes: true })
-  } catch {
-    return found
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === '.git') continue
-    const dir = path.join(root, entry.name)
-    if (REBUILT.includes(entry.name)) found.push(dir)
-    else if (depth > 0) found.push(...rebuiltFolders(dir, depth - 1))
-  }
-  return found
 }
 
 async function inspect(tree, { now, busy }) {
@@ -134,9 +126,9 @@ export async function worktreesReport({ env = process.env, now = Date.now(), fol
 
 const USAGE = `Usage: agent-hub worktrees [--json]
 
-Lists the git worktrees of every repository agents worked in: their size, how
-much of it a build makes again, and what would be lost with them. It removes
-nothing.`
+Lists the git worktrees of every repository agents worked in: the disk that
+removing each one would free, how much of it a build makes again, and what
+would be lost. It removes nothing.`
 
 const size = (bytes) => (bytes === null ? '?' : bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`)
 const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0)
@@ -160,8 +152,8 @@ export async function runWorktreesCli(args, { env = process.env, log = console.l
   }
   const spare = rows.filter((row) => row.spare)
   const line = (row) => `  ${size(row.bytes).padStart(7)}  ${row.path}  (${row.branch ?? 'no branch'}, idle ${row.idleDays} d)`
-  log(`${rows.length} worktree(s), ${size(sum(rows, 'bytes'))}. ${size(sum(rows, 'rebuiltBytes'))} of it is build output and installed packages.`)
-  log('Files that worktrees share, such as pnpm packages, are counted in each one, so removing them can free less.')
+  log(`${rows.length} worktree(s). Removing them all would free ${size(sum(rows, 'bytes'))}, of which ${size(sum(rows, 'rebuiltBytes'))} is build output and installed packages.`)
+  log('Packages that pnpm shares between folders are not counted: removing a worktree does not free them.')
   if (spare.length) {
     log(`\nNothing would be lost with these ${spare.length} (${size(sum(spare, 'bytes'))}):`)
     for (const row of spare) log(line(row))
