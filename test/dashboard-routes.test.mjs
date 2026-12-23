@@ -169,7 +169,8 @@ test('the event log disappearing just before it is read does not take the dashbo
     try {
       write('events.jsonl', {})
       fs.rmSync(log)
-      while (!reads) await new Promise((resolve) => setTimeout(resolve, 10))
+      for (let i = 0; !reads && i < 500; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+      assert.ok(reads > 0, 'the dashboard noticed the log')
       await new Promise((resolve) => setTimeout(resolve, 100))
       assert.deepEqual(crashes, [])
       assert.equal((await call('/api/learnings')).status, 200)
