@@ -303,7 +303,7 @@ export const JobRecord = z
     // the paths left unapplied (conflictPaths on apply_conflict).
     writeScope: z.array(z.string()).optional(),
     scratchBase: z.string().optional(),
-    scratchApplyStarted: z.boolean().optional(),
+    scratchApplyStarted: z.string().optional(),
     scratchWrite: z
       .object({
         base: z.string(),

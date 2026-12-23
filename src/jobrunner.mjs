@@ -1031,8 +1031,8 @@ export async function finishJob({
       // apply lock: re-checked under the lock right before `git apply`.
       isCanceled: () => readResult(jobId, env).status === 'canceled',
       // If this process dies during the apply, the next one must not apply it again.
-      onApply: () => updateResult(jobId, { scratchApplyStarted: true }, env),
-      interrupted: current.scratchApplyStarted === true,
+      onApply: (filesBefore) => updateResult(jobId, { scratchApplyStarted: filesBefore }, env),
+      interrupted: current.scratchApplyStarted ?? null,
     })
 
   const error = adapter.classifyError(stdout, { timedOut, code: exitCode })

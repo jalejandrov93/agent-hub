@@ -372,14 +372,33 @@ export function parseConflictPaths(stderr) {
   return found
 }
 
+/** One hash for what `paths` hold right now, a missing file included. */
+function fingerprint(root, paths) {
+  const hash = crypto.createHash('sha256')
+  for (const file of [...paths].sort()) {
+    let content = 'missing'
+    try {
+      const target = path.join(root, file)
+      const stat = fs.lstatSync(target)
+      const body = stat.isSymbolicLink() ? fs.readlinkSync(target) : fs.readFileSync(target)
+      content = `${stat.mode}:${crypto.createHash('sha256').update(body).digest('hex')}`
+    } catch {
+      // no such file
+    }
+    hash.update(`${file}\0${content}\0`)
+  }
+  return hash.digest('hex')
+}
+
 /**
  * Apply `patch` to the working tree of `root` (no --index/--cached: the
  * caller's index, refs and config are never touched). `git apply` is all or
  * nothing; `--check` runs first so a conflict can name its paths. `onApply`
- * runs right before the tree is touched. `interrupted` says an earlier process
- * got that far and died, so the patch may be in the tree already.
+ * gets a fingerprint of the files right before they are touched. `interrupted`
+ * is that fingerprint when an earlier process got that far and died: only files
+ * still equal to it are patched, so nothing is ever applied twice.
  */
-export async function applyScopedPatch({ root, patch, inScope, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false, onApply = () => {}, interrupted = false }) {
+export async function applyScopedPatch({ root, patch, inScope, env = process.env, exec = execFileSync, waitMs, isCanceled = () => false, onApply = () => {}, interrupted = null }) {
   const lock = await acquireApplyLock({ root, env, ...(waitMs != null ? { waitMs } : {}) })
   if (!lock.acquired) return { ok: false, errorKind: 'locked', error: lock.reason, conflictPaths: [] }
   try {
@@ -387,12 +406,17 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
     // under the lock, right before touching the caller's tree.
     if (isCanceled()) return { ok: false, canceled: true, conflictPaths: [] }
     const args = ['apply', '--binary', '--whitespace=nowarn']
-    if (interrupted) {
+    if (interrupted && fingerprint(root, inScope) !== interrupted) {
       try {
         git(root, [...args, '--reverse', '--check'], exec, { input: patch })
         return { ok: true }
       } catch {
-        // not there, or changed since
+        return {
+          ok: false,
+          errorKind: 'apply_conflict',
+          error: `the hub stopped while applying the in-scope patch and the files changed since, so all or part of it may be there already. Check: ${inScope.join(', ')}`,
+          conflictPaths: [...inScope],
+        }
       }
     }
     try {
@@ -403,12 +427,12 @@ export async function applyScopedPatch({ root, patch, inScope, env = process.env
       return {
         ok: false,
         errorKind: 'apply_conflict',
-        error: `the in-scope patch does not apply to the caller's current tree; ${interrupted ? 'the hub stopped while applying it, so part of it may be there' : 'nothing was applied'}. Conflicting paths: ${conflictPaths.join(', ')}`,
+        error: `the in-scope patch does not apply to the caller's current tree; nothing was applied. Conflicting paths: ${conflictPaths.join(', ')}`,
         conflictPaths,
       }
     }
     if (isCanceled()) return { ok: false, canceled: true, conflictPaths: [] }
-    onApply()
+    onApply(fingerprint(root, inScope))
     try {
       git(root, args, exec, { input: patch })
     } catch (error) {

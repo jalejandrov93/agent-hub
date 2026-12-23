@@ -160,17 +160,37 @@ test('changes already in the tree are never applied again when the hub dies duri
   closeDb(job.env)
 })
 
-test('changes applied by a hub that died before writing it down are recognized', async () => {
-  for (const inTree of [true, false]) {
-    const job = await startThenKillHub({ mode: 'write', writeScope: ['a.txt'], git: true, script: `sleep 0.5; echo after > a.txt; ${say('ok')}; ${DONE}` })
+test('an apply cut short is finished, recognized or reported, and never repeated', async () => {
+  const x = 'x\n'.repeat(20)
+  const applied = 'x\n'.repeat(10) + 'NEW\n' + 'x\n'.repeat(10)
+  const edited = applied.replace('NEW\nx', 'NEW\nedited')
+  // Inserting among equal lines: git alone cannot tell any of these apart.
+  for (const [moment, left, status, after] of [['before', x, 'succeeded', applied], ['after', applied, 'succeeded', applied], ['after', edited, 'failed', edited]]) {
+    const job = await startThenKillHub({ mode: 'write', writeScope: ['a.txt'], git: true, original: x, script: `sleep 0.3; sed -i '10a NEW' a.txt; ${say('ok')}; ${DONE}` })
     await job.kill()
     await quiet(job)
-    updateResult(job.jobId, { scratchApplyStarted: true }, job.env)
-    if (inTree) fs.writeFileSync(path.join(job.cwd, 'a.txt'), 'after\n')
+    // A git that dies with its hub at that moment of the real apply.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-adopt-bin-'))
+    const git = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh
+case "$*" in *--check*) ;; *" apply "*|"apply "*) ${moment === 'after' ? `"${git}" "$@"; ` : ''}kill -9 $PPID; exit 1;; esac
+exec "${git}" "$@"
+`, { mode: 0o755 })
+    await new Promise((resolve) => spawn(process.execPath, ['--input-type=module', '-e', `
+      const codex = await import('${SRC}adapters/codex.mjs')
+      const { finishAbandonedJobs } = await import('${SRC}adopt.mjs')
+      await finishAbandonedJobs({ adapterFor: () => codex })
+    `], { env: { ...job.env, PATH: `${bin}:${process.env.PATH}` }, stdio: 'ignore' }).on('exit', resolve))
+    assert.equal(job.read().status, 'running', 'it died in the middle')
+    const file = path.join(job.cwd, 'a.txt')
+    assert.equal(fs.readFileSync(file, 'utf8'), moment === 'after' ? applied : x)
+
+    fs.writeFileSync(file, left)
     await finishAbandonedJobs({ env: job.env })
-    const { status, scratchWrite } = job.read()
-    assert.deepEqual([status, scratchWrite.applied, scratchWrite.appliedPaths], ['succeeded', true, ['a.txt']])
-    assert.equal(fs.readFileSync(path.join(job.cwd, 'a.txt'), 'utf8'), 'after\n')
+    const record = job.read()
+    assert.deepEqual([record.status, record.scratchWrite.applied], [status, status === 'succeeded'], record.error)
+    if (status === 'failed') assert.match(record.error, /may be there already/)
+    assert.equal(fs.readFileSync(file, 'utf8'), after)
     closeDb(job.env)
   }
 })
