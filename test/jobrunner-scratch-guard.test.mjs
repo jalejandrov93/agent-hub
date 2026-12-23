@@ -83,11 +83,12 @@ async function runWithGuardHarness({ mode, writeScope = null, task, sessionId, t
 
   const result = jobstore.readResult(job.jobId, env)
   assert.equal(result.status, 'succeeded', result.error)
-  return { captured, SCRATCH_WRITER_GUARD }
+  const workingCopy = `Your working copy is ${home}. Write only inside it, even if this conversation mentioned another path before.`
+  return { captured, SCRATCH_WRITER_GUARD, workingCopy }
 }
 
-test('scoped writer adapter receives task prepended with SCRATCH_WRITER_GUARD and a blank line', async () => {
-  const { captured, SCRATCH_WRITER_GUARD } = await runWithGuardHarness({
+test('scoped writer adapter receives task prepended with SCRATCH_WRITER_GUARD and its working copy', async () => {
+  const { captured, SCRATCH_WRITER_GUARD, workingCopy } = await runWithGuardHarness({
     mode: 'write',
     writeScope: ['src/**'],
     task: 'Edit src/app.mjs',
@@ -98,8 +99,8 @@ test('scoped writer adapter receives task prepended with SCRATCH_WRITER_GUARD an
   assert.match(SCRATCH_WRITER_GUARD, /git reset/)
   assert.match(SCRATCH_WRITER_GUARD, /git checkout --/)
   assert.match(SCRATCH_WRITER_GUARD, /git stash/)
-  assert.equal(captured.buildArgvArgs.prompt, `${SCRATCH_WRITER_GUARD}\n\nEdit src/app.mjs`)
-  assert.equal(captured.stdinForArgs.prompt, `${SCRATCH_WRITER_GUARD}\n\nEdit src/app.mjs`)
+  assert.equal(captured.buildArgvArgs.prompt, `${SCRATCH_WRITER_GUARD}\n\n${workingCopy}\n\nEdit src/app.mjs`)
+  assert.equal(captured.stdinForArgs.prompt, `${SCRATCH_WRITER_GUARD}\n\n${workingCopy}\n\nEdit src/app.mjs`)
 })
 
 test('read job task is unchanged (no SCRATCH_WRITER_GUARD)', async () => {
@@ -129,12 +130,12 @@ test('guard is not duplicated when task already starts with SCRATCH_WRITER_GUARD
   assert.equal(typeof SCRATCH_WRITER_GUARD, 'string')
 
   const alreadyGuarded = `${SCRATCH_WRITER_GUARD}\n\nEdit src/app.mjs`
-  const { captured } = await runWithGuardHarness({
+  const { captured, workingCopy } = await runWithGuardHarness({
     mode: 'write',
     writeScope: ['src/**'],
     task: alreadyGuarded,
   })
 
-  assert.equal(captured.buildArgvArgs.prompt, alreadyGuarded)
+  assert.equal(captured.buildArgvArgs.prompt, `${SCRATCH_WRITER_GUARD}\n\n${workingCopy}\n\nEdit src/app.mjs`)
   assert.equal(captured.buildArgvArgs.prompt.split(SCRATCH_WRITER_GUARD).length - 1, 1)
 })

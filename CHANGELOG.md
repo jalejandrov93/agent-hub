@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   no-MCP wrapper now lives at `skills/multi-agent-orchestrator/scripts/agy-run.sh`.
   Remove an old `agy-delegate` symlink from your skills directory.
 
+### Fixed
+
+- A scoped writer whose task named the caller's checkout by absolute path could
+  edit it directly, bypassing the scratch copy and `writeScope`. Those paths now
+  point at the copy.
+- A write that succeeds without applying anything now carries a warning, and
+  `job_status`/`job_wait`/`job_result` return `noChanges`.
+
 ### Added
 
 - Scoped writers (`mode:'write'` + `writeScope`) get a hub-prepended guard

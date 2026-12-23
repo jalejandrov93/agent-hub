@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -58,6 +59,40 @@ export function assertWriteScope(writeScope, mode) {
       throw new Error(`writeScope entries are plain globs; git pathspec magic is not accepted (got ${JSON.stringify(entry)})`)
     }
   }
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Point every mention of the caller's checkout in a scoped writer's prompt at
+ * its scratch copy. An agent told to edit `/repo/src/a.js` edits exactly that
+ * file, bypassing the copy and its writeScope, so the prompt must not name
+ * the checkout. Covers the literal and resolved root, and their `~/` and
+ * `$HOME/` spellings. Left alone: other directories sharing the prefix
+ * (`/repo-worktrees`), and paths that exist only in the checkout (ignored
+ * files such as `node_modules`), which the copy cannot provide.
+ */
+export function rewriteCheckoutPaths(text, { root, dir, home = os.homedir() }) {
+  if (!text) return text
+  const roots = new Set([root])
+  try {
+    roots.add(fs.realpathSync(root))
+  } catch {
+    // keep the literal root
+  }
+  const spellings = [...roots]
+  for (const known of roots) {
+    const rel = path.relative(home, known)
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) spellings.push(`~/${rel}`, `$HOME/${rel}`, `\${HOME}/${rel}`)
+  }
+  const alternatives = spellings.sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')
+  // The root must end at a separator, a delimiter, or sentence punctuation.
+  const mention = new RegExp(`(?<![\\w.-])(?:${alternatives})(?=(/[\\w.@+/-]*)?)(?![\\w-]|\\.\\w)`, 'g')
+  return String(text).replace(mention, (match, rest) => {
+    const rel = (rest ?? '').replace(/^\/+/, '').replace(/[./]+$/, '')
+    if (rel && !fs.existsSync(path.join(dir, rel)) && fs.existsSync(path.join(root, rel))) return match
+    return dir
+  })
 }
 
 function git(cwd, args, exec, { input, encoding = 'utf8' } = {}) {
