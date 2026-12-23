@@ -685,8 +685,10 @@ export async function dispatch({
   let dispatchReservationOwned = false
   let jobProduced = false
 
+  // Outside the try: the finally below releases the key with it.
+  const execId = `exec_${crypto.randomBytes(6).toString('hex')}`
+
   try {
-    const execId = `exec_${crypto.randomBytes(6).toString('hex')}`
     const rootExecId = rootExecutionId ?? execId
 
     // 0. Store-backed idempotency gate.
