@@ -53,9 +53,7 @@ export async function routesView({ env = process.env } = {}) {
     .filter(([, override]) => override?.removed === true)
     .map(([id]) => {
       const [agent, model] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)]
-      const names = (step) => step && step.agent === agent && step.model === model
-      const from = Object.entries(DELEGATION_MAP).filter(([, { chain }]) => chain.some((s) => names(s) || names(s.parallelWith)))
-      return { agent, model, tasks: from.map(([taskType]) => taskType) }
+      return { agent, model, tasks: Object.keys(DELEGATION_MAP).filter((taskType) => resolveChain(taskType, env).named.includes(id)) }
     })
   return { tasks, removed }
 }

@@ -262,12 +262,14 @@ export function resolveChain(taskType, env = process.env) {
   // substituted id is still subject to the opencode model policy. A hold on
   // the pinned id is honored: that candidate is not substituted, so
   // evaluateCandidate() skips it as `held`.
-  const { chain: steps, substitutions } = substituteChain(declared, {
+  const { chain: substituted, substitutions } = substituteChain(declared, {
     discovery: readDiscovery(env),
     registry: MODEL_REGISTRY,
     env,
     isHeld: held,
   })
+  // The user can also remove a successor, which only has a name from here on.
+  const steps = withoutRemoved(substituted, overrides)
   const heldPools = steps.filter((step) => isPoolModel(step.model) && held(step.agent, step.model))
   const { chain, emptyPools } = expandChain(steps.filter((step) => !heldPools.includes(step)), { env })
   return {
@@ -276,7 +278,9 @@ export function resolveChain(taskType, env = process.env) {
     chain,
     emptyPools: [...heldPools.map(({ agent, model }) => ({ agent, model, reason: 'held' })), ...emptyPools],
     applied,
-    substitutions,
+    substitutions: substitutions.filter(({ agent, to }) => overrides[overrideKey(agent, to)]?.removed !== true),
+    // Every model this task would use if none were removed, successors included.
+    named: [...effective, ...substituted].flatMap((step) => [step, step.parallelWith]).filter(Boolean).map(({ agent, model }) => overrideKey(agent, model)),
   }
 }
 

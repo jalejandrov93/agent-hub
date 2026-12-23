@@ -82,6 +82,24 @@ test('a removed model leaves its tasks, its parallel reviewer takes the step, an
   })
 })
 
+test('a successor that stands in for a vanished model can be removed too', async () => {
+  await withHub(async ({ env, write, call, task }) => {
+    write('discovery.json', { agy: { checkedAt: NOW, error: null, models: [{ id: 'claude-sonnet-5-0' }, { id: 'claude-opus-4-6-thinking' }] } })
+    write('preflight-cache.json', {})
+    assert.equal((await route({ taskType: 'adversarial-review', env })).primary.model, 'claude-sonnet-5-0')
+    await call('/api/overrides', 'POST', { agent: 'agy', model: 'claude-sonnet-5-0', removed: true })
+    const after = await route({ taskType: 'adversarial-review', env })
+    assert.equal(after.primary.agent, 'copilot')
+    assert.ok(![after.primary, ...after.fallbacks].some((c) => c.model === 'claude-sonnet-5-0'))
+    assert.deepEqual(after.substitutions ?? [], [])
+    assert.deepEqual(brief(await task('adversarial-review')), ['copilot:auto now', 'agy:claude-opus-4-6-thinking next'])
+    const removed = async () => (await call('/api/routes')).body.removed
+    assert.deepEqual(await removed(), [{ agent: 'agy', model: 'claude-sonnet-5-0', tasks: ['adversarial-review', 'ui-test'] }])
+    await call('/api/overrides', 'POST', { agent: 'agy', model: 'claude-sonnet-5-0', removed: false })
+    assert.equal((await route({ taskType: 'adversarial-review', env })).primary.model, 'claude-sonnet-5-0')
+  })
+})
+
 test('reopening a proposal undoes it, and brings back the one it replaced', async () => {
   await withHub(async ({ write, call }) => {
     const p = (id, status) => ({ id, taskType: 'triage', chainHash: 'x', kind: 'reorder', fromOrder: [], toOrder: [], evidence: {}, reason: 'r', status, createdAt: NOW, decidedAt: null })
