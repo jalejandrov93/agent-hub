@@ -35,5 +35,4 @@ observability without affecting routing:
   `subagents/agent-<id>.meta.json` (retried 3 times at 200ms intervals to tolerate flush lag) for
   `model`, `agentType`, `description`, and `toolUseId`, and sums `message.usage` from the
   subagent's transcript for token counts.
-- Recorded runs populate the dashboard's `#/subagents` panel and emit `subagent.start` /
-  `subagent.stop` events in `#/timeline`.
+- Recorded runs emit `subagent.start` / `subagent.stop` events, returned by `GET /api/state`.

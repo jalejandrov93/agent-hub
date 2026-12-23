@@ -4,10 +4,9 @@
  * a DOM environment. `now` is injectable everywhere time matters so tests
  * stay deterministic.
  */
-import type { DerivedState, AgentRow, Job, BreakerStateT, OverrideT } from "./types"
+import type { DerivedState, AgentRow, BreakerStateT, OverrideT } from "./types"
 import type { Tone } from "./tone"
 
-const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000
 
 /** 'agent:model' key used by config.overrides and breaker lookups. */
 export function agentKey(agent: string, model: string): string {
@@ -56,19 +55,9 @@ export function unhealthyAgentCount(state: DerivedState): number {
   return unhealthyAgents(state).length
 }
 
-/** Override keys ('agent:model') with hold === true. */
-export function heldPairs(state: DerivedState): string[] {
-  const overrides = overridesRecord(state)
-  return Object.keys(overrides).filter((key) => overrides[key]?.hold === true)
-}
-
 export function openBreakers(state: DerivedState): BreakerStateT[] {
   const list = state.config?.breakerState ?? []
   return list.filter((b) => b.open)
-}
-
-export function openBreakerCount(state: DerivedState): number {
-  return openBreakers(state).length
 }
 
 /** Agents this dashboard process cannot find on its own PATH. */
@@ -77,78 +66,6 @@ export function unresolvedAgents(state: DerivedState): string[] {
   return Object.keys(bins).filter((agent) => bins[agent] === null)
 }
 
-export function runningJobs(state: DerivedState): Job[] {
-  return state.jobs.filter((j) => j.status === "queued" || j.status === "running")
-}
-
-export function runningJobCount(state: DerivedState): number {
-  return runningJobs(state).length
-}
-
-/** Failed jobs whose updatedAt falls within the last `sinceMs` from `now`. */
-export function failedJobsSince(
-  state: DerivedState,
-  sinceMs: number,
-  now: number = Date.now()
-): Job[] {
-  return state.jobs.filter((j) => {
-    if (j.status !== "failed" || !j.updatedAt) return false
-    const updatedAtMs = new Date(j.updatedAt).getTime()
-    if (Number.isNaN(updatedAtMs)) return false
-    const age = now - updatedAtMs
-    return age >= 0 && age <= sinceMs
-  })
-}
-
-export function failedLast24hCount(state: DerivedState, now: number = Date.now()): number {
-  return failedJobsSince(state, TWENTY_FOUR_HOURS_MS, now).length
-}
-
-/** Events not yet seen in #/timeline (state.lastSeenTimelineTs is the newest seen ts). */
-export function unseenTimelineCount(state: DerivedState): number {
-  if (!state.lastSeenTimelineTs) return state.events.length
-  return state.events.filter((e) => e.ts > state.lastSeenTimelineTs!).length
-}
-
-/** Pending proposals + pending learnings — the /approvals nav badge count. */
-export function pendingApprovalsCount(state: DerivedState): number {
-  const proposals = state.proposals ?? []
-  const learnings = state.learnings ?? []
-  return (
-    proposals.filter((p) => p.status === "pending").length +
-    learnings.filter((l) => l.status === "pending").length
-  )
-}
-
-export type NavBadgeKey =
-  | "agents"
-  | "jobs"
-  | "history"
-  | "timeline"
-  | "approvals"
-  | "config"
-
-export type NavBadgeEntry = { count: number; tone: Tone } | null
-
-/** Sidebar badge counts, keyed by route name. null when count is 0. */
-export function navBadges(
-  state: DerivedState,
-  now: number = Date.now()
-): Record<NavBadgeKey, NavBadgeEntry> {
-  const counts: Record<NavBadgeKey, { count: number; tone: Tone }> = {
-    agents: { count: unhealthyAgentCount(state), tone: "warning" },
-    jobs: { count: runningJobCount(state), tone: "running" },
-    history: { count: failedLast24hCount(state, now), tone: "destructive" },
-    timeline: { count: unseenTimelineCount(state), tone: "muted" },
-    approvals: { count: pendingApprovalsCount(state), tone: "warning" },
-    config: { count: unresolvedAgents(state).length, tone: "warning" },
-  }
-  const result = {} as Record<NavBadgeKey, NavBadgeEntry>
-  for (const key of Object.keys(counts) as NavBadgeKey[]) {
-    result[key] = counts[key].count > 0 ? counts[key] : null
-  }
-  return result
-}
 
 type StatusBadgeSpec = { label: string; tone: Tone; icon: string }
 

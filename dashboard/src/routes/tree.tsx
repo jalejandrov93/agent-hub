@@ -1,163 +1,67 @@
 /**
- * Code-based route tree (no file-based codegen), hash history — so existing
- * deep links like #/agents?filter=unhealthy keep working unchanged.
+ * Code-based route tree (no file-based codegen), hash history. Two places:
+ * Now, and the pages under Setup. Addresses of the views that Now replaced
+ * still work: they lead there.
  */
-import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router"
-import { createHashHistory } from "@tanstack/react-router"
+import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router"
 import { AppShell } from "@/components/shell/app-shell"
-import { OverviewView } from "@/views/overview"
 import { AgentsView } from "@/views/agents"
-import { ProvidersView } from "@/views/providers"
-import { JobsView } from "@/views/jobs"
-import { HistoryView } from "@/views/history"
-import { MetricsView } from "@/views/metrics"
-import { SubagentsView } from "@/views/subagents"
-import { TimelineView } from "@/views/timeline"
-import { WorkGraphView } from "@/views/work-graph"
-import { GraphView } from "@/views/graph"
 import { ApprovalsView } from "@/views/approvals"
-
-import { ConfigView } from "@/views/config"
 import { CloudView } from "@/views/cloud"
-import {
-  AgentsSearch,
-  HistorySearch,
-  MetricsSearch,
-  TimelineSearch,
-  ApprovalsSearch,
-  ConfigSearch,
-  CloudSearch,
-} from "./search"
+import { ConfigView } from "@/views/config"
+import { NowView } from "@/views/now"
+import { ProvidersView } from "@/views/providers"
+import { AlertsView } from "@/views/setup/alerts"
+import { AgentsSearch, ApprovalsSearch, CloudSearch, ConfigSearch } from "./search"
 
 const rootRoute = createRootRoute({ component: AppShell })
+const getParentRoute = () => rootRoute
 
-const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/",
+const nowRoute = createRoute({ getParentRoute, path: "/now", component: NowView })
+const setupRoute = createRoute({ getParentRoute, path: "/setup", component: AlertsView })
+const providersRoute = createRoute({ getParentRoute, path: "/providers", component: ProvidersView })
+const agentsRoute = createRoute({ getParentRoute, path: "/agents", validateSearch: AgentsSearch, component: AgentsView })
+const approvalsRoute = createRoute({ getParentRoute, path: "/approvals", validateSearch: ApprovalsSearch, component: ApprovalsView })
+const cloudRoute = createRoute({ getParentRoute, path: "/cloud", validateSearch: CloudSearch, component: CloudView })
+const configRoute = createRoute({ getParentRoute, path: "/config", validateSearch: ConfigSearch, component: ConfigView })
+const toolsRoute = createRoute({
+  getParentRoute,
+  path: "/tools",
   beforeLoad: () => {
-    throw redirect({ to: "/overview" })
+    throw redirect({ to: "/config", search: { section: "tools" } })
   },
 })
 
-const overviewRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/overview",
-  component: OverviewView,
-})
-
-const agentsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/agents",
-  validateSearch: AgentsSearch,
-  component: AgentsView,
-})
-
-const providersRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/providers",
-  component: ProvidersView,
-})
-
-const jobsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/jobs",
-  component: JobsView,
-})
-
-const historyRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/history",
-  validateSearch: HistorySearch,
-  component: HistoryView,
-})
-
-const metricsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/metrics",
-  validateSearch: MetricsSearch,
-  component: MetricsView,
-})
-
-const subagentsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/subagents",
-  component: SubagentsView,
-})
-
-const timelineRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/timeline",
-  validateSearch: TimelineSearch,
-  component: TimelineView,
-})
-
-const workGraphRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/work-graph",
-  component: WorkGraphView,
-})
-
-const graphRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/graph",
-  component: GraphView,
-})
-
-const approvalsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/approvals",
-  validateSearch: ApprovalsSearch,
-  component: ApprovalsView,
-})
-
-const configRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/config",
-  validateSearch: ConfigSearch,
-  component: ConfigView,
-})
-
-const cloudRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/cloud",
-  validateSearch: CloudSearch,
-  component: CloudView,
-})
-
-const toolsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/tools",
+/** "/" and every address that no longer exists, old views included. */
+const elsewhereRoute = createRoute({
+  getParentRoute,
+  path: "$",
   beforeLoad: () => {
-    throw redirect({
-      to: "/config",
-      search: { section: "tools" },
-    })
+    throw redirect({ to: "/now", replace: true })
+  },
+})
+const indexRoute = createRoute({
+  getParentRoute,
+  path: "/",
+  beforeLoad: () => {
+    throw redirect({ to: "/now", replace: true })
   },
 })
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  overviewRoute,
-  agentsRoute,
+  nowRoute,
+  setupRoute,
   providersRoute,
-  jobsRoute,
-  historyRoute,
-  metricsRoute,
-  subagentsRoute,
-  timelineRoute,
-  workGraphRoute,
-  graphRoute,
+  agentsRoute,
   approvalsRoute,
-  configRoute,
   cloudRoute,
+  configRoute,
   toolsRoute,
+  elsewhereRoute,
 ])
 
-export const router = createRouter({
-  routeTree,
-  history: createHashHistory(),
-  defaultNotFoundComponent: () => <OverviewView />,
-})
+export const router = createRouter({ routeTree, history: createHashHistory() })
 
 declare module "@tanstack/react-router" {
   interface Register {

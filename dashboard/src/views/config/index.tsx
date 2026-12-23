@@ -28,7 +28,7 @@ export function ConfigView() {
   return (
     <div id="config-panel" className="flex flex-1 flex-col gap-4">
       <PageHeader
-        title="Settings"
+        title="System"
         description="Delegation map, timeouts, breaker, overrides, process paths, and MCP tools."
       />
 

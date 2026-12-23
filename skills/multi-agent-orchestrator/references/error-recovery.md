@@ -71,6 +71,6 @@ The hub records metrics and candidate improvements, while keeping mutations huma
 - **Routing reorder proposals:** `#/approvals?tab=proposals` surfaces chain-reorder proposals once
   an alternative's 95% Wilson lower bound beats the current primary's upper bound (10+ samples
   each). Only human acceptance applies a reorder, which `route` then reports as `appliedProposal`.
-  Check `#/metrics` or `agents_metrics` first.
+  Check `agents_metrics` first.
 - **Adaptive timeouts:** once an agent/model/taskType pair reaches 10 samples, timeouts adjust
-  automatically from observed p95 (`p95 * 1.5`, capped at 3600s); inspect values in `#/metrics`.
+  automatically from observed p95 (`p95 * 1.5`, capped at 3600s); inspect values with `agents_metrics`.

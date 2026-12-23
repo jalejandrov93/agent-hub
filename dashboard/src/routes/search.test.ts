@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
   AgentsSearch,
-  HistorySearch,
-  MetricsSearch,
-  TimelineSearch,
   ApprovalsSearch,
   ConfigSearch,
 } from "./search"
@@ -20,34 +17,6 @@ describe("AgentsSearch", () => {
 
   it("keeps a valid filter and q", () => {
     expect(AgentsSearch.parse({ filter: "unhealthy", q: "agy" })).toEqual({ filter: "unhealthy", q: "agy" })
-  })
-})
-
-describe("HistorySearch", () => {
-  it("defaults every field", () => {
-    expect(HistorySearch.parse({})).toEqual({ status: "all", agent: "", q: "", page: 1, pageSize: 10 })
-  })
-
-  it("reads page and pageSize from the URL and falls back on invalid values", () => {
-    expect(HistorySearch.parse({ page: "3", pageSize: "25" })).toMatchObject({ page: 3, pageSize: 25 })
-    expect(HistorySearch.parse({ page: 0, pageSize: 7 })).toMatchObject({ page: 1, pageSize: 10 })
-    expect(HistorySearch.parse({ page: "x", pageSize: "x" })).toMatchObject({ page: 1, pageSize: 10 })
-  })
-
-  it("falls back on an invalid status", () => {
-    expect(HistorySearch.parse({ status: "not-a-status" })).toMatchObject({ status: "all" })
-  })
-})
-
-describe("MetricsSearch", () => {
-  it("defaults taskType to an empty string", () => {
-    expect(MetricsSearch.parse({})).toEqual({ taskType: "" })
-  })
-})
-
-describe("TimelineSearch", () => {
-  it("defaults source and q", () => {
-    expect(TimelineSearch.parse({})).toEqual({ source: "", q: "" })
   })
 })
 

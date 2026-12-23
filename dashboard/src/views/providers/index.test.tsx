@@ -77,7 +77,7 @@ describe("ProvidersView", () => {
     renderView()
 
     expect(await screen.findByText("auto")).toBeTruthy()
-    expect(screen.getByText("Providers")).toBeTruthy()
+    expect(screen.getByText("Accounts")).toBeTruthy()
     expect(screen.getAllByText("work").length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText("work@example.com")).toBeTruthy()
     expect(screen.getByText("default")).toBeTruthy()

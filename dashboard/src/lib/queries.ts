@@ -4,12 +4,15 @@ import { qk } from "./query-keys"
 import type { LearningInputT, CloudAccountPatch, CloudSchedulePatch, AgysModeInput } from './types'
 
 const STATE_REFETCH_INTERVAL_MS = 15000
+/** The hub caches quota readings for 5 minutes, so asking more often returns the same answer. */
+const QUOTA_REFETCH_INTERVAL_MS = 5 * 60_000
 
 export function useStateQuery() {
   return useQuery({
     queryKey: qk.state,
     queryFn: api.getState,
     refetchInterval: STATE_REFETCH_INTERVAL_MS,
+    refetchOnWindowFocus: true,
   })
 }
 
@@ -22,11 +25,11 @@ export function useMetricsQuery() {
 }
 
 export function useQuotaQuery() {
-  return useQuery({ queryKey: ['quota'], queryFn: api.getQuota })
+  return useQuery({ queryKey: ['quota'], queryFn: api.getQuota, refetchInterval: QUOTA_REFETCH_INTERVAL_MS })
 }
 
 export function useProvidersQuery() {
-  return useQuery({ queryKey: qk.providers, queryFn: api.getProviders })
+  return useQuery({ queryKey: qk.providers, queryFn: api.getProviders, refetchInterval: QUOTA_REFETCH_INTERVAL_MS })
 }
 
 export function useSetProvidersModeMutation() {
@@ -252,16 +255,6 @@ export function useDeleteLearningMutation() {
   })
 }
 
-export function useWorkGraphQuery() {
-  return useQuery({
-    queryKey: qk.workGraph,
-    queryFn: api.fetchWorkGraph,
-    // Expensive on the server (git per worktree): when the view opens only.
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  })
-}
-
 export function useToolsQuery() {
   return useQuery({ queryKey: qk.tools, queryFn: api.getTools })
 }
@@ -271,14 +264,6 @@ export function useCreateLearningMutation() {
   return useMutation({
     mutationFn: (input: LearningInputT) => api.createLearning(input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.learnings }),
-  })
-}
-
-export function useExecutionGraphQuery(root?: string | null) {
-  return useQuery({
-    queryKey: qk.executionGraph(root),
-    queryFn: () => api.getExecutionGraph(root),
-    refetchInterval: STATE_REFETCH_INTERVAL_MS,
   })
 }
 

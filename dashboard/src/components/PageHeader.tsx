@@ -1,29 +1,18 @@
 import * as React from "react"
 import { Info } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { VIEW_META, type RouteName } from "@/lib/nav"
 
 export function PageHeader({
-  title: titleProp,
-  routeName,
-  tip: tipProp,
+  title,
+  tip,
   description,
   actions,
 }: {
-  title?: string
-  routeName?: RouteName
+  title: string
   tip?: string
   description?: string
   actions?: React.ReactNode
 }) {
-  const meta = routeName ? VIEW_META[routeName] : undefined
-  const title = titleProp ?? meta?.label ?? ""
-  const tip =
-    tipProp ??
-    meta?.tip ??
-    (title
-      ? Object.values(VIEW_META).find((m) => m.label.toLowerCase() === title.toLowerCase())?.tip
-      : undefined)
   const subtitle = description || tip
 
   return (

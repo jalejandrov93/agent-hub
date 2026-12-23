@@ -1,92 +1,124 @@
-import { describe, expect, it, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import App from "./App"
-import { VIEW_META } from "./lib/nav"
+import { SETUP_PAGES } from "./lib/nav"
+import { router } from "./routes/tree"
 
 class NoopEventSource {
-  static CONNECTING = 0
-  static OPEN = 1
   static CLOSED = 2
-  readyState = NoopEventSource.CONNECTING
-  onopen: (() => void) | null = null
-  onmessage: (() => void) | null = null
-  onerror: (() => void) | null = null
+  readyState = 0
   close() {}
 }
 
-const CONFIG_RESPONSE = {
-  delegationMap: {},
-  discovery: {},
-  timeouts: {},
+const MIN = 60_000
+const ago = (min: number) => new Date(Date.now() - min * MIN).toISOString()
+const job = (x: object) => ({
+  jobId: "j1", agent: "agy", model: "gemini", title: "Map the login flow", cwd: "/w/shop", mode: "read", status: "running",
+  timeoutS: 1800, createdAt: ago(12), updatedAt: ago(12), lastActivityAt: ago(0), ...x,
+})
+const agent = (name: string, status = "ready", reason: string | null = null) => ({ agent: name, model: "m", status, reason, quotaSignal: null, latencyMs: null, checkedAt: null })
+const CONFIG = {
+  delegationMap: {}, discovery: {}, timeouts: {}, ttlMs: 60000, agentHubHome: "/h", writeAllowlist: [], breakerState: [], overrides: {},
   breaker: { windowMs: 60000, failureThreshold: 3, failureKinds: [], immediateKinds: [] },
-  ttlMs: 60000,
-  agentHubHome: "/home/test/.local/share/agent-hub",
-  writeAllowlist: [],
-  breakerState: [],
-  overrides: {},
-  process: { pid: 1, nodeVersion: "v22.0.0", platform: "linux", pathEntries: [], resolvedBins: {} },
+  process: { pid: 1, nodeVersion: "v24", platform: "linux", pathEntries: [], resolvedBins: {} },
 }
 
-const STATE_RESPONSE = { agents: [], jobs: [], subagents: [], events: [] }
-const METRICS_RESPONSE = { generatedAt: "2024-01-01T00:00:00.000Z", groupBy: [], rows: [] }
+let state: { agents: object[]; jobs: object[]; subagents: object[]; events: object[] }
+let failing = false
+const posts: string[] = []
 
-function jsonResponse(body: unknown) {
-  return Promise.resolve({
-    ok: true,
-    status: 200,
-    text: () => Promise.resolve(JSON.stringify(body)),
-  } as Response)
+function answer(url: string) {
+  if (url.includes("/api/state")) return state
+  if (url.includes("/api/config")) return CONFIG
+  if (url.includes("/api/metrics")) return { generatedAt: ago(0), groupBy: [], rows: [] }
+  if (url.includes("/api/quota")) {
+    return { agents: [{ agent: "copilot", model: "auto", quota: { windows: [{ id: "w", label: "Primary", usedPercent: 88, usageKnown: true, resetsAt: ago(-300), windowMinutes: 10080 }] } }] }
+  }
+  if (url.includes("/api/proposals")) return { proposals: [] }
+  if (url.includes("/api/learnings")) return { learnings: [] }
+  if (url.includes("/api/providers")) return { available: false, mode: "off", pinnedProfile: null, selected: null, profiles: [] }
+  if (url.includes("/cancel")) return { ...job({}), status: "canceled" }
+  return {}
 }
 
-describe("App shell", () => {
-  beforeEach(() => {
-    // @ts-expect-error test double
-    globalThis.EventSource = NoopEventSource
+async function open(path: string) {
+  render(<App />)
+  await act(() => router.navigate({ to: path }))
+}
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.includes("/api/state")) return jsonResponse(STATE_RESPONSE)
-        if (url.includes("/api/config")) return jsonResponse(CONFIG_RESPONSE)
-        if (url.includes("/api/metrics")) return jsonResponse(METRICS_RESPONSE)
-        if (url.includes("/api/proposals")) return jsonResponse({ proposals: [] })
-        if (url.includes("/api/learnings")) return jsonResponse({ learnings: [] })
-        if (url.includes("/api/providers")) return jsonResponse({ available: true, mode: "off", pinnedProfile: null, selected: null, profiles: [] })
-        return jsonResponse({})
-      })
-    )
+beforeEach(() => {
+  localStorage.clear()
+  posts.length = 0
+  failing = false
+  state = { agents: [agent("agy"), agent("copilot")], jobs: [job({})], subagents: [], events: [] }
+  vi.stubGlobal("EventSource", NoopEventSource)
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (init?.method === "POST") posts.push(url)
+    if (failing) return Promise.reject(new Error("refused"))
+    return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(answer(url))) } as Response)
+  }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe("Now", () => {
+  it("answers state, running and quota on one screen", async () => {
+    await open("/now")
+    expect(await screen.findByRole("heading", { level: 1, name: /1 running, nothing stuck/ })).toBeTruthy()
+    const running = screen.getByRole("region", { name: "Running" })
+    expect(within(running).getByRole("button", { name: "Map the login flow" })).toBeTruthy()
+    expect(within(running).getByText("of 30 min")).toBeTruthy()
+    const meter = await screen.findByRole("meter", { name: "Copilot Weekly quota left" })
+    expect(meter.getAttribute("aria-valuenow")).toBe("12")
+    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull()
   })
 
-  it("renders the sidebar with every nav group's labels and lands on Overview", async () => {
-    render(<App />)
+  it("puts a quiet job and a broken provider under Needs you", async () => {
+    state.jobs = [job({ lastActivityAt: ago(11) })]
+    state.agents = [agent("agy"), agent("codex", "unavailable", "not signed in")]
+    await open("/now")
+    expect(await screen.findByRole("heading", { level: 1, name: /1 job stuck, Codex down/ })).toBeTruthy()
+    const needs = screen.getByRole("region", { name: "Needs you" })
+    expect(within(needs).getByText("“Map the login flow” has gone quiet")).toBeTruthy()
+    expect(within(needs).getByText("not signed in")).toBeTruthy()
+  })
 
-    await waitFor(() => expect(screen.getByRole("link", { name: "Overview" })).toBeTruthy())
+  it("lists kept patches without offering to delete them", async () => {
+    state.jobs = [job({ status: "failed", updatedAt: ago(9000), scratchWrite: { base: "abc", applied: false, appliedPaths: [], discardedPaths: [], patchPath: "/runs/j1/scope.patch" } })]
+    await open("/now")
+    fireEvent.click(await screen.findByRole("button", { name: "Show list" }))
+    expect(screen.getByRole("button", { name: /Copy patch path of Map the login flow/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /discard|delete|remove/i })).toBeNull()
+  })
 
-    // Nav groups
-    expect(screen.getAllByText("Operations").length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText("Agents & Topology")).toBeTruthy()
-    expect(screen.getByText("System")).toBeTruthy()
+  it("cancels only after the button is held", async () => {
+    await open("/now")
+    const cancel = await screen.findByRole("button", { name: /^Cancel/ })
+    fireEvent.click(cancel)
+    expect(posts).toEqual([])
+    fireEvent.keyDown(cancel, { key: "Enter" })
+    await waitFor(() => expect(posts).toEqual(["/api/jobs/j1/cancel"]), { timeout: 3000 })
+  })
 
-    // Nav item labels
-    expect(screen.getByText("Agents")).toBeTruthy()
-    expect(screen.getByText("Providers")).toBeTruthy()
-    expect(screen.getByText("Running jobs")).toBeTruthy()
-    expect(screen.getByText("Job history")).toBeTruthy()
-    expect(screen.getByText("Metrics")).toBeTruthy()
-    expect(screen.getByText("Subagents")).toBeTruthy()
-    expect(screen.getByText("Execution DAG")).toBeTruthy()
-    expect(screen.getByText("Filesystem Map")).toBeTruthy()
-    expect(screen.getByText("Timeline")).toBeTruthy()
-    expect(screen.getByText("Approvals")).toBeTruthy()
-    expect(screen.getByText("Cloud")).toBeTruthy()
-    expect(screen.getByText("Settings")).toBeTruthy()
+  it("never says all is well when the hub does not answer", async () => {
+    failing = true
+    await open("/now")
+    expect(await screen.findByRole("heading", { level: 1, name: /Cannot reach the hub/ }, { timeout: 4000 })).toBeTruthy()
+    expect(screen.queryByText("No jobs right now")).toBeNull()
+  })
+})
 
-    // Nav tips render (e.g. PageHeader subtitle on Overview and sidebar link titles)
-    expect(screen.getAllByText(VIEW_META.overview.tip).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByTitle(VIEW_META.agents.tip)).toBeTruthy()
+describe("routes", () => {
+  it.each(["/", "/overview", "/jobs", "/history", "/metrics", "/timeline", "/work-graph", "/graph", "/subagents"])("%s leads to Now", async (path) => {
+    await open(path)
+    await waitFor(() => expect(router.state.location.pathname).toBe("/now"))
+  })
 
-    // The default route ('/' -> '/overview') rendered the Overview view.
-    await waitFor(() => expect(screen.getAllByText("Coming soon").length).toBeGreaterThan(0))
+  it("lists every setup page and saves alert choices", async () => {
+    await open("/setup")
+    const nav = await screen.findByRole("navigation", { name: "Setup" })
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(SETUP_PAGES.map((p) => p.label))
+    expect(screen.getByRole("heading", { level: 1, name: "Alerts" })).toBeTruthy()
+    expect(screen.getByRole("combobox", { name: "Call a job stuck after" }).textContent).toContain("10 min")
   })
 })

@@ -25,7 +25,6 @@ import {
   CloudSourceCacheEntry,
   JulesCheckResponse,
   AgentsQuotaResponse,
-  WorkGraphResponse,
   McpToolsResponse,
   AgysSnapshotResponse,
   ModelPolicyResponse,
@@ -56,9 +55,7 @@ import type {
   CloudSessionsResponseT,
   CloudActivitiesResponseT,
   CloudSourceCacheEntryT,
-  WorkGraphResponseT,
   McpToolsResponseT,
-  ExecutionGraphResponseT,
   DiffStatsResponseT,
 } from "./types"
 
@@ -276,49 +273,8 @@ export function getCloudJobActivities(id: string): Promise<CloudActivitiesRespon
   return fetchJson(CloudActivitiesResponse, `/api/cloud/jobs/${encodeURIComponent(id)}/activities`)
 }
 
-export function fetchWorkGraph(): Promise<WorkGraphResponseT> {
-  return fetchJson(WorkGraphResponse, "/api/work-graph")
-}
-
 export function getTools(): Promise<McpToolsResponseT> {
   return fetchJson(McpToolsResponse, "/api/tools")
 }
 
-export const ExecutionGraphNode = z
-  .object({
-    id: z.string(),
-    jobId: z.string().nullable().default(null),
-    agent: z.string().nullable().default(null),
-    model: z.string().nullable().default(null),
-    status: z.string().nullable().default(null),
-    workflow_id: z.string().nullable().default(null),
-    step_id: z.string().nullable().default(null),
-    attempt: z.number().nullable().default(null),
-    parent: z.string().nullable().default(null),
-    root: z.string().nullable().default(null),
-    relation: z.string().default('delegate'),
-  })
-  .passthrough()
-
-export const ExecutionGraphEdge = z
-  .object({
-    from: z.string(),
-    to: z.string(),
-    relation: z.string().default('delegate'),
-  })
-  .passthrough()
-
-
-export const ExecutionGraphResponse = z
-  .object({
-    roots: z.array(z.string()),
-    nodes: z.record(z.string(), ExecutionGraphNode),
-    edges: z.array(ExecutionGraphEdge),
-  })
-  .passthrough()
-
-export function getExecutionGraph(root?: string | null): Promise<ExecutionGraphResponseT> {
-  const query = root ? `?root=${encodeURIComponent(root)}` : ''
-  return fetchJson(ExecutionGraphResponse, `/api/execution-graph${query}`)
-}
 

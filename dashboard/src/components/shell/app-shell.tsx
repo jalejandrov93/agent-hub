@@ -1,31 +1,23 @@
 import * as React from "react"
-import { Outlet, useLocation } from "@tanstack/react-router"
+import { Link, Outlet, useLocation } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
-import { AppSidebar } from "./app-sidebar"
-import { Topbar } from "./topbar"
-import { AppBackground } from "@/components/AppBackground"
-import { ROUTE_LABELS, groupLabelFor, type RouteName } from "@/lib/nav"
-import { qk } from "@/lib/query-keys"
-
-function routeNameFromPath(pathname: string): RouteName {
-  const name = pathname.replace(/^\//, "") || "overview"
-  return (name in ROUTE_LABELS ? name : "overview") as RouteName
-}
+import { HubProvider } from "@/views/now/hub-context"
+import { SETUP_PAGES } from "@/lib/nav"
+import { Band } from "./band"
+import "./hub.css"
 
 export function AppShell() {
-  const location = useLocation()
+  const { pathname } = useLocation()
   const queryClient = useQueryClient()
-  const routeName = routeNameFromPath(location.pathname)
+  const setup = SETUP_PAGES.some((p) => p.path === pathname)
 
   // 'r' refreshes unless the user is typing in a form control.
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "r" || event.ctrlKey || event.metaKey || event.altKey) return
-      const tag = (document.activeElement && document.activeElement.tagName) || ""
+      const tag = document.activeElement?.tagName ?? ""
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return
-      queryClient.invalidateQueries({ queryKey: qk.state })
-      queryClient.invalidateQueries({ queryKey: qk.config })
+      void queryClient.invalidateQueries()
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
@@ -33,19 +25,31 @@ export function AppShell() {
 
   // Focus the active view's heading after every navigation, for screen-reader users.
   React.useEffect(() => {
-    document.getElementById("view-title")?.focus()
-  }, [location.pathname])
+    document.getElementById("view-title")?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [pathname])
 
   return (
-    <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset className="min-w-0 isolate">
-        <AppBackground />
-        <Topbar title={groupLabelFor(routeName) || ROUTE_LABELS[routeName]} />
-        <main id="main-content" className="flex flex-1 flex-col gap-4 overflow-auto p-4">
+    <HubProvider>
+      <Band page={setup ? "setup" : "now"} />
+      {setup ? (
+        <div className="hub wrap setup">
+          <nav aria-label="Setup" className="setup-nav">
+            {SETUP_PAGES.map((p) => (
+              <Link key={p.path} to={p.path} aria-current={p.path === pathname ? "page" : undefined}>
+                {p.label}
+              </Link>
+            ))}
+          </nav>
+          <main id="main-content" className="flex min-w-0 flex-col gap-4">
+            <Outlet />
+          </main>
+        </div>
+      ) : (
+        <main id="main-content" className="hub wrap">
           <Outlet />
         </main>
-      </SidebarInset>
-    </SidebarProvider>
+      )}
+    </HubProvider>
   )
 }

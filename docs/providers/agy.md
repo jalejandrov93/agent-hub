@@ -135,7 +135,7 @@ When `agys` is not installed on `PATH` or an `agys` invocation fails (non-zero e
 
 - **Job records**: `profile` and `profileStatus` (`selected`, `fallback`, `exhausted`, `unavailable`) are set synchronously at creation in `startJob()`, making them visible immediately while running via `job_status` and `job_result` (and stored in the SQLite `jobs` table).
 - **Job events**: `job.started`, `job.finished`, and `job.failed` events carry `profile` and `profileStatus`.
-- **Dashboard**: Running Jobs (`#/jobs`) and History (`#/history`) display the `JobProfileBadge` with the profile name and status pill. The Providers view (`#/providers`) shows the active mode, source, selected profile, and live quota bucket gauges.
+- **Dashboard**: Now (`#/now`) shows one quota bar per account, and a job's row expands to the account it used. Setup, Accounts (`#/providers`) shows the active mode, source, selected profile, and live quota bucket gauges.
 - **Process table**: `pgrep -af agys` shows the running wrapped command.
 
 ### Two-profile example

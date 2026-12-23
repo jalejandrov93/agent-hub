@@ -47,7 +47,7 @@ function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches
 }
 
-function applyTheme(theme: ThemeChoice) {
+export function applyTheme(theme: ThemeChoice) {
   const root = document.documentElement
   const isDark = theme === "dark" || (theme === "system" && systemPrefersDark())
   root.classList.toggle("dark", isDark)
