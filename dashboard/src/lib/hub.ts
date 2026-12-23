@@ -24,6 +24,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   copilot: "Copilot",
   codex: "Codex",
   "gentle-shell": "Gentle Shell",
+  claude: "Claude",
   jules: "Jules",
 }
 export const providerName = (agent: string) => PROVIDER_NAMES[agent] ?? agent
@@ -125,6 +126,12 @@ export function accountsOf(snapshot: AgysSnapshotResponseT | undefined, now: num
 
 const tightest = (bars: QuotaBar[]) => bars.reduce<QuotaBar | null>((a, b) => (!a || b.left < a.left ? b : a), null)
 
+/** The window that runs out first. Gemini's decide: the hub's Antigravity work runs on Gemini models. */
+export function mainBar(account: Account): QuotaBar {
+  const own = account.bars.filter((b) => b.label.startsWith("Gemini"))
+  return tightest(own.length ? own : account.bars) as QuotaBar
+}
+
 // ---------- providers ----------
 
 export type ProviderStatus = "ready" | "out" | "down" | "empty"
@@ -163,12 +170,7 @@ export function buildProviders(input: {
     let bars: QuotaBar[]
     let left: number | null
     if (accounts.length > 0) {
-      // Gemini windows decide: the hub's Antigravity work runs on Gemini models.
-      bars = accounts.map((a) => {
-        const own = a.bars.filter((b) => b.label.startsWith("Gemini"))
-        const low = tightest(own.length ? own : a.bars) as QuotaBar
-        return { ...low, key: a.name, label: a.name, selected: a.selected }
-      })
+      bars = accounts.map((a) => ({ ...mainBar(a), key: a.name, label: a.name, selected: a.selected }))
       const usable = pinned ? bars.filter((b) => b.selected) : bars
       left = usable.length ? Math.max(...usable.map((b) => b.left)) : null
     } else {

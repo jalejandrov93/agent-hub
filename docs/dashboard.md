@@ -82,16 +82,29 @@ or `null` before its first output, which never counts as quiet.
 
 ### Setup
 
+Four tabs. The band says how each one is doing, in the same colours as Now, and
+a click on a comet opens what it stands for.
+
 | Page | Route | Holds |
 |---|---|---|
-| Alerts | `#/setup` | Quiet time, low-quota threshold and theme, saved in this browser |
-| Accounts | `#/providers` | agys profiles, their quota, and the mode (`off`, `profile`, `auto`) |
-| Agents and models | `#/agents?filter=all\|unhealthy\|held\|breaker&q=` | Agents by CLI with Revalidate, Ping, Hold and Reset breaker; **opencode models** panel (`model-policy.json`) |
-| Approvals | `#/approvals?tab=proposals\|learnings` | Routing proposals and learnings awaiting an answer |
-| Cloud | `#/cloud?tab=accounts\|sources\|schedules\|sessions` | Jules accounts, sources, schedules and sessions |
-| System | `#/config?section=delegation\|process\|breaker\|overrides\|paths\|tools` | Delegation map, process PATH and CLIs, breaker and TTL, overrides, paths, MCP tools |
+| Routing | `#/setup?task=` | Who takes each task now, who comes next and why a step is skipped, exactly as `route()` answers; switch, test prompt, reset and removal per model; the OpenCode models and their order |
+| Accounts | `#/accounts?account=` | Antigravity accounts as tanks filled to the quota left, and how the next one is chosen; Jules accounts, repositories, schedules and sessions |
+| Approvals | `#/approvals` | Routing proposals and warnings (learnings) to answer, each with Undo; warnings in use; models no task uses |
+| Preferences | `#/preferences` | Quiet time, low-quota limit and theme, saved in this browser; under the hood: agent commands, what was changed by hand, failure rules, time limits, tools and paths |
 
-Any other address, including those of the views Now replaced, leads to `#/now`.
+- **Turning a model off** writes a hold, and its tasks move to the next choice.
+  The free and Go pools of OpenCode have one switch each.
+- **Removing a model** is offered when its CLI no longer lists it. The model
+  leaves its chains, and a reviewer that ran beside it carries on alone. It
+  stays on the page so it can be put back.
+- **Send a test prompt** asks first, because it spends quota. So does picking an
+  OpenCode model that is not free.
+- **Quiet time** is dragged over the longest silence of each recent job, which
+  the hub records as `longestQuietMs` when the job ends. A job that never wrote
+  has no reading.
+
+`#/agents`, `#/providers`, `#/cloud`, `#/config` and `#/tools` lead to the page that
+took them over. Any other address leads to `#/now`.
 Press `r` to refresh.
 
 **Diff stats.** A write-mode job in a git work tree shows a GitHub-style
@@ -118,6 +131,7 @@ read-only from there — see Install for the build step.
 | `/` and dashboard assets | GET | — | Built app (`index.html` + hashed assets), served from an exact-match allowlist; 503 with a build hint when `dashboard/dist/` is missing |
 | `/api/state` | GET | — | `{agents, jobs, subagents, events}` |
 | `/api/config` | GET | — | `{delegationMap, discovery, timeouts, breaker, ttlMs, agentHubHome, writeAllowlist, breakerState, overrides, process}` |
+| `/api/routes` | GET | — | `{tasks: [{taskType, why, steps: [{agent, model, state: 'now'\|'next'\|'skipped', reason, models?, parallel?}]}], removed: [{agent, model, tasks}]}`: what `route()` would answer now for every task type |
 | `/api/metrics` | GET | — | Same rows as `agents_metrics`; `?groupBy=agent,model,mode,taskType` |
 | `/api/providers` | GET | — | Snapshot of agys profiles, quota buckets, mode, source, and selected profile |
 | `/api/providers/mode` | POST | `{mode: 'off'\|'profile'\|'auto', profile?}` | Switch agys mode (persisted to `agys-mode.json`; invalidates sync profile cache) |
@@ -126,10 +140,12 @@ read-only from there — see Install for the build step.
 | `/api/proposals/refresh` | POST | — | Recompute proposals from current metrics and store new pending ones |
 | `/api/proposals/:id/accept` | POST | — | Accept a pending proposal (supersedes the previous accepted one for that task type) |
 | `/api/proposals/:id/reject` | POST | — | Reject a pending proposal (7-day cooldown before the same task type is proposed again) |
+| `/api/proposals/:id/reopen` | POST | — | Undo: makes an accepted or rejected proposal pending again |
 | `/api/learnings` | GET | — | `{learnings}`; `?status=pending\|approved\|rejected` |
 | `/api/learnings` | POST | `{text, agent?, model?, taskType?, sourceJobId?}` | Creates a **pending** learning (201) |
 | `/api/learnings/:id/approve` | POST | — | Approves a learning so matching root turns get it |
 | `/api/learnings/:id/reject` | POST | — | Rejects a learning |
+| `/api/learnings/:id/reopen` | POST | — | Undo: makes an answered learning pending again |
 | `/api/learnings/:id` | DELETE | — | Deletes a learning |
 | `/events` | GET | — | SSE stream of `events.jsonl` |
 | `/api/jobs/:id/cancel` | POST | — | Cancels a running job |
@@ -137,7 +153,7 @@ read-only from there — see Install for the build step.
 | `/api/jobs/:id/diff-stats` | GET | — | `{diffStats}`: the persisted snapshot for a terminal job, or a short-TTL-cached live computation for a running write-mode job; `null` for a read-mode or no-baseline job |
 | `/api/agents/refresh` | POST | `{agent?, model?, ping?}` | No body = all pairs, L0-L2. `ping:true` runs L3 for exactly one agent+model. |
 | `/api/discovery/refresh` | POST | — | Forces a fresh discovery pass, ignoring the TTL |
-| `/api/overrides` | POST | `{agent, model, hold?, breakerReset?:true}` | Sets a manual hold and/or clears breaker history |
+| `/api/overrides` | POST | `{agent, model, hold?, removed?, breakerReset?:true}` | Sets a manual hold, removes the model from its chains and/or clears breaker history. `opencode` + `@free` or `@go` holds that whole pool |
 | `/api/overrides/:agent/:model` | DELETE | — | `model` must be URL-encoded (model ids contain `/`) |
 
 **Security**: the dashboard binds only to `127.0.0.1` and is meant for the

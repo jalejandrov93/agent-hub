@@ -1,4 +1,4 @@
-/* The band and the Now view. Scoped under .hub; Setup pages inside it keep using the shadcn tokens. */
+/* The band and the Now view. Scoped under .hub; the Setup pages are in setup.css. */
 .hub {
   --bg: light-dark(#ffffff, #141517); --plane: light-dark(#f1f1ef, #1f2023); --rule: light-dark(#dededb, #313237);
   --ink: light-dark(#17181b, #ededee); --dim: light-dark(#5b5d63, #a6a8af);
@@ -32,13 +32,10 @@ body { background: transparent; overflow-x: clip; }
 .band.hub { color: var(--on); }
 .band[data-tone="bad"] { --band: light-dark(#b92d17, #8a2614); --ondim: #ffe1da; --comet: #ffc9bd; }
 .band[data-tone="idle"] { --band: light-dark(#e2e2df, #26272b); --on: light-dark(#17181b, #ededee); --ondim: light-dark(#4c4e53, #b3b5bb); --dots: light-dark(#2742cc, #8398f7); }
-.band[data-page="setup"] { min-height: 0; padding-block: 10px; }
 .band :focus-visible { outline: 2px solid var(--on); outline-offset: 2px; border-radius: 4px; }
 .band h1:focus-visible { outline: 0; }
 .band > .wrap { position: relative; display: grid; grid-template-rows: auto 1fr auto; pointer-events: none; }
-.band[data-page="setup"] > .wrap { grid-template: auto / 1fr auto; gap: 4px 20px; align-items: center; }
 .band .topline { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; font-size: 14px; pointer-events: auto; }
-.band[data-page="setup"] .topline { grid-area: 1 / 1 / 2 / 3; margin: 0; }
 .band .mark { font-weight: 600; letter-spacing: -.01em; margin-inline-end: 8px; }
 .band nav { display: flex; gap: 4px; margin-inline-end: auto; }
 .band nav a { padding: 9px 12px; color: var(--ondim); border-radius: 6px; }
@@ -195,17 +192,6 @@ body { background: transparent; overflow-x: clip; }
   &.enter .meter i, &.enter .lane .cap { animation: grow 1.2s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 55ms + 200ms); }
 }
 
-/* ---------- setup ---------- */
-.hub.setup { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px 48px; padding-block: 26px 48px; }
-.setup-nav { display: grid; gap: 2px; align-content: start; position: sticky; top: 20px; height: max-content; }
-.setup-nav a { padding: 8px 12px; border-radius: 7px; color: var(--dim); }
-.setup-nav a:hover { color: var(--ink); background: var(--plane); }
-.setup-nav a[aria-current="page"] { color: var(--ink); background: var(--plane); font-weight: 600; }
-.setup .opt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; max-width: 760px; padding-block: 14px; border-top: 1px solid var(--rule); }
-.setup .opt > :first-child { flex: 1 1 240px; }
-.setup .opt b { font-weight: 600; }
-.setup .opt small { display: block; font-size: 13px; color: var(--dim); }
-
 @media (max-width: 1120px) {
   .now .axis, .now .job .row { grid-template-columns: minmax(0, 1fr) 80px 96px; }
   .now .axis div { grid-column: 1 / -1; }
@@ -213,9 +199,7 @@ body { background: transparent; overflow-x: clip; }
   .now .detail { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
-  .now .cols, .hub.setup { grid-template-columns: minmax(0, 1fr); }
-  .setup-nav { position: static; display: flex; overflow-x: auto; }
-  .setup-nav a { white-space: nowrap; }
+  .now .cols { grid-template-columns: minmax(0, 1fr); }
   .band[data-page="now"] { padding-bottom: 236px; }
   .band .verdict, .band .sub { max-width: none; }
   .band .verdict { font-size: 36px; }
@@ -224,7 +208,7 @@ body { background: transparent; overflow-x: clip; }
   .band .mark { display: none; }
   .band .topline { gap: 6px; }
   .band .sub { font-size: 15px; }
-  .band nav a, .setup-nav a, .now .btn, .now .hold { min-height: 44px; align-content: center; }
+  .band nav a, .now .btn, .now .hold { min-height: 44px; align-content: center; }
   .band .tool { width: 44px; height: 44px; }
   .now .prov > button { min-height: 44px; }
   .now .win { grid-template-columns: 70px minmax(40px, 1fr) 52px 80px; }

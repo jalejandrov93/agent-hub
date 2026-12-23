@@ -20,6 +20,14 @@ export function useConfigQuery() {
   return useQuery({ queryKey: qk.config, queryFn: api.getConfig })
 }
 
+/** Who takes each task. Only Setup shows it, so Now does not ask for it. */
+export function useRoutesQuery(enabled = true) {
+  return useQuery({ queryKey: qk.routes, queryFn: api.getRoutes, enabled })
+}
+
+/** What decides the routes: a change to any of these is a change to all of them. */
+const ROUTING_KEYS = [qk.routes, qk.config, qk.state]
+
 export function useMetricsQuery() {
   return useQuery({ queryKey: qk.metrics, queryFn: api.getMetrics })
 }
@@ -52,7 +60,7 @@ export function useRefreshAgentsMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: api.refreshAgents,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.state }),
+    onSuccess: () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
@@ -60,7 +68,7 @@ export function useRefreshDiscoveryMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: api.refreshDiscovery,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.config }),
+    onSuccess: () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
@@ -68,7 +76,7 @@ export function useSetOverrideMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: api.setOverride,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.config }),
+    onSuccess: () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
@@ -76,7 +84,7 @@ export function useClearOverrideMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ agent, model }: { agent: string; model: string }) => api.clearOverride(agent, model),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.config }),
+    onSuccess: () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
@@ -88,7 +96,7 @@ export function useSetModelDecisionMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: api.setModelDecision,
-    onSuccess: (_data, vars) => queryClient.invalidateQueries({ queryKey: qk.modelPolicy(vars.agent) }),
+    onSuccess: (_data, vars) => Promise.all([qk.modelPolicy(vars.agent), ...ROUTING_KEYS].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
@@ -96,7 +104,7 @@ export function useSetModelOrderMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: api.setModelOrder,
-    onSuccess: (_data, vars) => queryClient.invalidateQueries({ queryKey: qk.modelPolicy(vars.agent) }),
+    onSuccess: (_data, vars) => Promise.all([qk.modelPolicy(vars.agent), ...ROUTING_KEYS].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
@@ -119,16 +127,16 @@ export function useRefreshProposalsMutation() {
 export function useDecideProposalMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: "accept" | "reject" }) =>
+    mutationFn: ({ id, decision }: { id: string; decision: "accept" | "reject" | "reopen" }) =>
       api.decideProposal(id, decision),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.proposals }),
+    onSuccess: () => Promise.all([qk.proposals, ...ROUTING_KEYS].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 
 export function useDecideLearningMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: "approve" | "reject" }) =>
+    mutationFn: ({ id, decision }: { id: string; decision: "approve" | "reject" | "reopen" }) =>
       api.decideLearning(id, decision),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.learnings }),
   })

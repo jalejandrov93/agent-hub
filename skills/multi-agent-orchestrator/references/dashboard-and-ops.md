@@ -9,15 +9,13 @@ instead of re-describing live state in chat:
 | Route | Purpose |
 |---|---|
 | `#/now` | State at a glance, quiet jobs and broken providers, quota left, running jobs with **Cancel**, and the last 24 hours with changes, checks and output |
-| `#/agents?filter=all\|unhealthy\|held\|breaker&q=` | Grouped CLI view with **Revalidate**, **Ping (L3)**, **Hold**/**Release**, **Reset breaker**, **Revalidate all**, **Rediscover CLIs**, and **opencode models** policy |
-| `#/setup` | Quiet time, low-quota threshold and theme |
-| `#/providers` | `agys` multi-account profiles, quota buckets, and mode toggle (`off\|profile\|auto`) |
-| `#/approvals?tab=proposals\|learnings` | Routing proposals and learnings awaiting human accept/reject |
-| `#/tools` | Registered MCP tool inventory |
-| `#/config?section=delegation\|process\|breaker\|overrides\|paths` | Delegation map, CLI discovery, breakers, overrides, and paths |
+| `#/setup?task=` | Who takes each task now and why a step is skipped; per model: on/off, test prompt, reset, removal; OpenCode models and their order |
+| `#/accounts?account=` | `agys` accounts, their quota and how the next one is chosen; Jules accounts, repositories, schedules and sessions |
+| `#/approvals` | Routing proposals and learnings awaiting an answer, each with Undo |
+| `#/preferences` | Quiet time, low-quota limit and theme; agent commands, overrides, failure rules, time limits, tools and paths |
 
-Ping and Reset breaker ask for confirmation in the UI; Cancel must be held down. Older routes such as `#/jobs`
-and `#/history` lead to `#/now`; use `agents_metrics` and `execution_graph` for metrics and lineage.
+A test prompt asks for confirmation in the UI; Cancel must be held down. Older routes such as `#/jobs`
+and `#/history` lead to `#/now`, and `#/agents`, `#/providers`, `#/cloud`, `#/config` and `#/tools` to the page that replaced them; use `agents_metrics` and `execution_graph` for metrics and lineage.
 The full HTTP endpoint surface is documented in the `agent-hub` repository's `docs/dashboard.md`.
 
 ## Overrides policy and status checks

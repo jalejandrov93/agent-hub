@@ -84,7 +84,7 @@ delegate, read from a local [CodexBar](https://github.com/steipete/CodexBar)
 server (`codexbar serve`, default `http://127.0.0.1:8787`, override with
 `AGENT_HUB_CODEXBAR_URL`). It appears as a `quota` field on `agents_status`
 rows and on `route()`'s primary and fallbacks, in the `agents_quota` tool, at
-`GET /api/quota`, and in the dashboard's Agents view.
+`GET /api/quota`, and on the dashboard's Now and Accounts pages.
 
 **By default it never decides anything — with one deliberate exception.**
 Quota data does not choose, skip, reorder or block an agent, and `route()`
@@ -185,7 +185,7 @@ against the other CLI candidates in its chain. It proposes promoting the
 candidate with the strictly better 95% Wilson score lower bound — its lower
 bound beats the primary's upper bound — once both have at least 10 samples.
 New proposals stay `pending`: nothing changes until a human accepts one at
-`#/approvals?tab=proposals`. Accepting one supersedes any other accepted
+`#/approvals`. Accepting one supersedes any other accepted
 proposal for the same task type, and a stored proposal whose chain no longer
 matches the delegation map (its chain hash changed) is marked `superseded`.
 After a rejection, no new proposal for that task type for 7 days. `route()`

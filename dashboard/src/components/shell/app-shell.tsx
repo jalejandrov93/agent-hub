@@ -1,15 +1,16 @@
 import * as React from "react"
-import { Link, Outlet, useLocation } from "@tanstack/react-router"
+import { Outlet, useLocation } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { HubProvider } from "@/views/now/hub-context"
 import { SETUP_PAGES } from "@/lib/nav"
 import { Band } from "./band"
 import "./hub.css"
+import "./setup.css"
 
 export function AppShell() {
   const { pathname } = useLocation()
   const queryClient = useQueryClient()
-  const setup = SETUP_PAGES.some((p) => p.path === pathname)
+  const setup = SETUP_PAGES.find((p) => p.path === pathname)?.path ?? null
 
   // 'r' refreshes unless the user is typing in a form control.
   React.useEffect(() => {
@@ -31,25 +32,10 @@ export function AppShell() {
 
   return (
     <HubProvider>
-      <Band page={setup ? "setup" : "now"} />
-      {setup ? (
-        <div className="hub wrap setup">
-          <nav aria-label="Setup" className="setup-nav">
-            {SETUP_PAGES.map((p) => (
-              <Link key={p.path} to={p.path} aria-current={p.path === pathname ? "page" : undefined}>
-                {p.label}
-              </Link>
-            ))}
-          </nav>
-          <main id="main-content" className="flex min-w-0 flex-col gap-4">
-            <Outlet />
-          </main>
-        </div>
-      ) : (
-        <main id="main-content" className="hub wrap">
-          <Outlet />
-        </main>
-      )}
+      <Band setup={setup} />
+      <main id="main-content" className={setup ? "hub wrap setup" : "hub wrap"}>
+        <Outlet />
+      </main>
     </HubProvider>
   )
 }

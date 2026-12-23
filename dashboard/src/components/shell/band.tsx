@@ -1,14 +1,16 @@
 import * as React from "react"
 import { flushSync } from "react-dom"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { Activity, Moon, RefreshCw, Sun, TriangleAlert } from "lucide-react"
-import { attachOverlay, calm, createSky, stage } from "@/components/fx"
+import { attachOverlay, createSky, revealFrom, stage, type SkyJob } from "@/components/fx"
 import { applyTheme, useTheme } from "@/components/theme-provider"
 import { usedShare } from "@/lib/hub"
+import { SETUP_PAGES, type SetupPath } from "@/lib/nav"
 import { useConnection } from "@/lib/sse"
 import type { Connection } from "@/lib/types"
 import { useHub } from "@/views/now/hub-context"
+import { useSetupScene } from "@/views/setup/use-setup-scene"
 
 const CONNECTION: Record<Connection, string> = {
   connecting: "Connecting…",
@@ -17,36 +19,29 @@ const CONNECTION: Record<Connection, string> = {
   offline: "Offline",
 }
 
+type Show = { glyph: string; orbs: SkyJob[]; finished: (id: string) => boolean; ready: boolean; onOpen: (id: string) => void }
+
 /** The particle number and its comets. Decorative: the headline carries the same facts in words. */
-function SkyCanvas({ band }: { band: React.RefObject<HTMLElement | null> }) {
-  const hub = useHub()
+function SkyCanvas({ band, show }: { band: React.RefObject<HTMLElement | null>; show: Show }) {
   const canvas = React.useRef<HTMLCanvasElement>(null)
   const tip = React.useRef<HTMLDivElement>(null)
-  const outputs = React.useRef(new Map<string, number | null>())
-  const { reveal, live, done, verdict, ready } = hub
+  const open = React.useRef(show.onOpen)
+  React.useEffect(() => {
+    open.current = show.onOpen
+  })
 
   React.useEffect(() => {
     if (!canvas.current || !band.current || !tip.current) return
-    stage.sky = createSky({ canvas: canvas.current, band: band.current, tip: tip.current, onOpen: reveal })
+    stage.sky = createSky({ canvas: canvas.current, band: band.current, tip: tip.current, onOpen: (id) => open.current(id) })
     return () => {
       stage.sky?.destroy()
       stage.sky = null
     }
-  }, [band, reveal])
+  }, [band])
 
   React.useEffect(() => {
-    if (!ready) return
-    const working = live.filter((j) => !j.queued)
-    stage.sky?.sync(
-      verdict.glyph,
-      working.map((j) => ({ id: j.id, title: j.title, frac: usedShare(j), stuck: j.quietFor !== null })),
-      (id) => done.some((d) => d.id === id && (d.tone === "ok" || d.tone === "warn"))
-    )
-    for (const j of working) {
-      if (outputs.current.has(j.id) && outputs.current.get(j.id) !== j.lastOutput) stage.sky?.pulse(j.id)
-    }
-    outputs.current = new Map(working.map((j) => [j.id, j.lastOutput]))
-  }, [ready, live, done, verdict.glyph])
+    if (show.ready) stage.sky?.sync(show.glyph, show.orbs, show.finished)
+  }, [show])
 
   return (
     <>
@@ -56,29 +51,41 @@ function SkyCanvas({ band }: { band: React.RefObject<HTMLElement | null> }) {
   )
 }
 
+/** Running jobs orbit their own count, and light up when they write. */
+function useNowShow(): Show {
+  const { ready, live, done, verdict, reveal } = useHub()
+  const outputs = React.useRef(new Map<string, number | null>())
+  const show = React.useMemo(
+    () => ({
+      ready,
+      glyph: verdict.glyph,
+      orbs: live.filter((j) => !j.queued).map((j) => ({ id: j.id, title: j.title, frac: usedShare(j), stuck: j.quietFor !== null })),
+      finished: (id: string) => done.some((d) => d.id === id && (d.tone === "ok" || d.tone === "warn")),
+      onOpen: reveal,
+    }),
+    [ready, live, done, verdict.glyph, reveal]
+  )
+  React.useEffect(() => {
+    for (const j of live) {
+      if (outputs.current.has(j.id) && outputs.current.get(j.id) !== j.lastOutput) stage.sky?.pulse(j.id)
+    }
+    outputs.current = new Map(live.map((j) => [j.id, j.lastOutput]))
+  }, [live])
+  return show
+}
+
+const never = () => false
+
 function ThemeButton() {
   const { setTheme } = useTheme()
   const button = React.useRef<HTMLButtonElement>(null)
 
-  /** The new theme opens as a circle from the button. */
   function flip() {
     const next = document.documentElement.classList.contains("dark") ? "light" : "dark"
-    const apply = () => {
+    revealFrom(button.current, () => {
       flushSync(() => setTheme(next))
       applyTheme(next)
-    }
-    if (!document.startViewTransition || calm() || !button.current) return apply()
-    const r = button.current.getBoundingClientRect()
-    const [x, y] = [r.left + r.width / 2, r.top + r.height / 2]
-    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-    document.startViewTransition(apply).ready.then(
-      () =>
-        document.documentElement.animate(
-          { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
-          { duration: 750, easing: "cubic-bezier(.65,0,.35,1)", pseudoElement: "::view-transition-new(root)" }
-        ),
-      () => {}
-    )
+    })
   }
 
   return (
@@ -89,8 +96,32 @@ function ThemeButton() {
   )
 }
 
-export function Band({ page }: { page: "now" | "setup" }) {
-  const { verdict } = useHub()
+/** `setup` is the Setup page on screen, or null on Now. */
+export function Band({ setup }: { setup: SetupPath | null }) {
+  const { verdict, proposals, learnings } = useHub()
+  const scene = useSetupScene(setup)
+  const now = useNowShow()
+  const navigate = useNavigate()
+  const words = setup ? scene.words : verdict
+  const { board } = scene
+  const show = React.useMemo<Show>(
+    () =>
+      setup
+        ? {
+            ready: true,
+            glyph: scene.words.glyph,
+            orbs: scene.words.orbs,
+            finished: never,
+            onOpen: (id) => {
+              if (setup === "/accounts") void navigate({ to: "/accounts", search: { account: id }, resetScroll: false })
+              const task = board?.tasks.find((t) => t.takers.some((k) => k.startsWith(`${id}:`)))
+              if (setup === "/setup" && task) void navigate({ to: "/setup", search: { task: task.id }, resetScroll: false })
+            },
+          }
+        : now,
+    [setup, scene.words, board, now, navigate]
+  )
+  const waiting = proposals.length + learnings
   const { connection } = useConnection()
   const queryClient = useQueryClient()
   const band = React.useRef<HTMLElement>(null)
@@ -100,41 +131,51 @@ export function Band({ page }: { page: "now" | "setup" }) {
 
   return (
     <>
-      <header ref={band} className="hub band" data-tone={verdict.tone} data-page={page}>
-        {page === "now" ? <SkyCanvas band={band} /> : null}
+      <header ref={band} className="hub band" data-tone={words.tone} data-page={setup ? "setup" : "now"}>
+        <SkyCanvas band={band} show={show} />
         <div className="wrap">
           <div className="topline">
             <span className="mark">agent-hub</span>
             <nav aria-label="Main">
-              <Link to="/now" aria-current={page === "now" ? "page" : undefined}>Now</Link>
-              <Link to="/setup" aria-current={page === "setup" ? "page" : undefined}>Setup</Link>
+              <Link to="/now" aria-current={setup ? undefined : "page"}>Now</Link>
+              <Link to="/setup" aria-current={setup ? "page" : undefined}>Setup</Link>
             </nav>
-            <span className="live" title="Connection to the hub">
-              <Activity aria-hidden="true" />
-              {CONNECTION[connection]}
-            </span>
+            {setup && verdict.tone === "bad" ? (
+              <Link to="/now" className="brief">
+                <TriangleAlert aria-hidden="true" />
+                {verdict.title}
+              </Link>
+            ) : (
+              <span className="live" title="Connection to the hub">
+                <Activity aria-hidden="true" />
+                {CONNECTION[connection]}
+              </span>
+            )}
             <button type="button" className="tool" onClick={() => void queryClient.invalidateQueries()} aria-label="Refresh" title="Refresh (R)">
               <RefreshCw />
             </button>
             <ThemeButton />
           </div>
-          {page === "now" ? (
-            <>
-              <h1 id="view-title" tabIndex={-1} className="verdict">
-                {verdict.title.split(" ").map((word, i) => (
-                  <React.Fragment key={`${verdict.title}-${i}`}>
-                    <span style={{ "--i": i } as React.CSSProperties}>{word}</span>{" "}
-                  </React.Fragment>
-                ))}
-              </h1>
-              <p className="sub">{verdict.sub}</p>
-            </>
-          ) : (
-            <Link to="/now" className="brief">
-              {verdict.tone === "bad" ? <TriangleAlert aria-hidden="true" /> : null}
-              {verdict.title}
-            </Link>
-          )}
+          <div className="say">
+            <h1 id="view-title" tabIndex={-1} className="verdict">
+              {words.title.split(" ").map((word, i) => (
+                <React.Fragment key={`${words.title}-${i}`}>
+                  <span style={{ "--i": i } as React.CSSProperties}>{word}</span>{" "}
+                </React.Fragment>
+              ))}
+            </h1>
+            <p className="sub">{words.sub}</p>
+          </div>
+          {setup ? (
+            <nav aria-label="Setup" className="tabs">
+              {SETUP_PAGES.map((p) => (
+                <Link key={p.path} to={p.path} aria-current={p.path === setup ? "page" : undefined}>
+                  {p.label}
+                  {p.path === "/approvals" && waiting ? <b aria-label={`${waiting} waiting`}>{waiting}</b> : null}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
         </div>
       </header>
       <p className="sr-only" role="status">{verdict.title}</p>

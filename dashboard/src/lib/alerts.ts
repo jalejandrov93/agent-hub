@@ -3,20 +3,23 @@ import * as React from "react"
 
 export type Alerts = { quietMin: number; lowPercent: number }
 
-export const QUIET_CHOICES = [5, 10, 15, 30]
-export const LOW_CHOICES = [10, 20, 30, 50]
+export const QUIET_RANGE = [3, 30] as const
+export const LOW_RANGE = [0, 80] as const
 const DEFAULTS: Alerts = { quietMin: 10, lowPercent: 20 }
 const KEY = "agent-hub:alerts"
 
 const listeners = new Set<() => void>()
 let current: Alerts | null = null
 
+const within = (v: unknown, [lo, hi]: readonly [number, number], fallback: number) =>
+  typeof v === "number" && v >= lo && v <= hi ? Math.round(v) : fallback
+
 function read(): Alerts {
   try {
     const saved = JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Partial<Alerts>
     return {
-      quietMin: QUIET_CHOICES.includes(saved.quietMin as number) ? (saved.quietMin as number) : DEFAULTS.quietMin,
-      lowPercent: LOW_CHOICES.includes(saved.lowPercent as number) ? (saved.lowPercent as number) : DEFAULTS.lowPercent,
+      quietMin: within(saved.quietMin, QUIET_RANGE, DEFAULTS.quietMin),
+      lowPercent: within(saved.lowPercent, LOW_RANGE, DEFAULTS.lowPercent),
     }
   } catch {
     return DEFAULTS
