@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import * as api from "./api"
 import { qk } from "./query-keys"
-import type { LearningInputT, CloudAccountPatch, CloudSchedulePatch, AgysModeInput } from './types'
+import type { LearningInputT, CloudAccountPatch, CloudSchedulePatch, AgysModeInput, ConfigResponseT, ModelPolicyResponseT, RoutesResponseT } from './types'
 
 const STATE_REFETCH_INTERVAL_MS = 15000
 /** The hub caches quota readings for 5 minutes, so asking more often returns the same answer. */
@@ -72,12 +72,56 @@ export function useRefreshDiscoveryMutation() {
   })
 }
 
-export function useSetOverrideMutation() {
+type OverrideInput = Parameters<typeof api.setOverride>[0]
+
+/** Put a change on screen before the hub answers. */
+function showOverride(queryClient: QueryClient, { agent, model, hold, removed }: OverrideInput) {
+  const key = `${agent}:${model}`
+  if (hold !== undefined) {
+    queryClient.setQueryData<ConfigResponseT>(qk.config, (config) => {
+      if (!config) return config
+      const overrides = (Array.isArray(config.overrides) ? {} : config.overrides) as Record<string, object>
+      return { ...config, overrides: { ...overrides, [key]: { ...overrides[key], hold } } } as ConfigResponseT
+    })
+  }
+  if (removed !== undefined) {
+    queryClient.setQueryData<RoutesResponseT>(qk.routes, (routes) => {
+      if (!routes) return routes
+      const others = routes.removed.filter((r) => r.agent !== agent || r.model !== model)
+      const is = (s?: { agent: string; model: string } | null) => s?.agent === agent && s.model === model
+      const tasks = routes.tasks.filter((t) => t.steps.some((s) => is(s) || is(s.parallel))).map((t) => t.taskType)
+      return { ...routes, removed: removed ? [...others, { agent, model, tasks }] : others }
+    })
+  }
+}
+
+/**
+ * Shows the change at once, takes it back if the hub refuses, and reads what
+ * the hub says when the last change in flight is done: an earlier read would
+ * put a switch the user has just pressed back where it was.
+ */
+function useInstantMutation<T>(name: string, send: (input: T) => Promise<unknown>, show: (queryClient: QueryClient, input: T) => void, undone: (input: T) => T, keys: (input: T) => QueryKey[]) {
   const queryClient = useQueryClient()
+  const mutationKey = [name]
   return useMutation({
-    mutationFn: api.setOverride,
-    onSuccess: () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    mutationKey,
+    mutationFn: send,
+    onMutate: async (input: T) => {
+      await Promise.all(keys(input).map((queryKey) => queryClient.cancelQueries({ queryKey })))
+      show(queryClient, input)
+    },
+    onError: (_error, input) => show(queryClient, undone(input)),
+    onSettled: (_data, _error, input) => {
+      if (queryClient.isMutating({ mutationKey }) > 1) return
+      for (const queryKey of keys(input)) void queryClient.invalidateQueries({ queryKey })
+    },
   })
+}
+
+const flip = (value?: boolean) => (value === undefined ? undefined : !value)
+
+export function useSetOverrideMutation() {
+  return useInstantMutation<OverrideInput>("override", api.setOverride, showOverride, (o) => ({ ...o, hold: flip(o.hold), removed: flip(o.removed) }), () => ROUTING_KEYS)
 }
 
 export function useClearOverrideMutation() {
@@ -92,12 +136,13 @@ export function useModelPolicyQuery(agent = "opencode") {
   return useQuery({ queryKey: qk.modelPolicy(agent), queryFn: () => api.getModelPolicy(agent) })
 }
 
+type DecisionInput = Parameters<typeof api.setModelDecision>[0]
+
+const showDecision = (queryClient: QueryClient, { agent, model, allowed }: DecisionInput) =>
+  queryClient.setQueryData<ModelPolicyResponseT>(qk.modelPolicy(agent), (policy) => policy && { ...policy, models: policy.models.map((m) => (m.id === model ? { ...m, allowed } : m)) })
+
 export function useSetModelDecisionMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: api.setModelDecision,
-    onSuccess: (_data, vars) => Promise.all([qk.modelPolicy(vars.agent), ...ROUTING_KEYS].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
-  })
+  return useInstantMutation<DecisionInput>("model-decision", api.setModelDecision, showDecision, (d) => ({ ...d, allowed: !d.allowed }), (d) => [qk.modelPolicy(d.agent), ...ROUTING_KEYS])
 }
 
 export function useSetModelOrderMutation() {

@@ -105,6 +105,32 @@ describe("Routing", () => {
     await waitFor(() => expect(last()).toEqual({ method: "POST", path: "/api/overrides", body: { agent: "agy", model: "low", hold: true } }))
   })
 
+  it("shows a change at once while the hub is still saving it, and takes it back if the hub refuses", async () => {
+    await open("/setup")
+    const low = () => screen.getByRole("switch", { name: "Use Low" }).getAttribute("aria-checked")
+    const answer = fetch as unknown as ReturnType<typeof vi.fn>
+    const quick = answer.getMockImplementation() as typeof fetch
+    let save = () => {}
+    answer.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method ? new Promise((resolve) => { save = () => resolve(quick(input, init)) }) : quick(input, init))
+
+    fireEvent.click(await screen.findByRole("switch", { name: "Use Low" }))
+    await waitFor(() => expect(low()).toBe("false"))
+    refuse = "disk full"
+    act(() => save())
+    await waitFor(() => expect(low()).toBe("true"))
+    expect(await screen.findByText(/Could not change Low/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: /^Old/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove from these tasks" }))
+    expect(await screen.findByRole("button", { name: "Put it back" })).toBeTruthy()
+    act(() => save())
+    expect(await screen.findByRole("button", { name: "Remove from these tasks" })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "glm-free" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "glm-free" }).getAttribute("aria-pressed")).toBe("false"))
+  })
+
   it("asks before a test prompt, because it spends quota", async () => {
     await open("/setup")
     fireEvent.click(await screen.findByRole("button", { name: /^Low/ }))
