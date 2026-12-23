@@ -57,7 +57,7 @@ for (const dir of [...payload, 'dashboard']) fs.rmSync(path.join(target, dir), {
 for (const dir of payload) fs.cpSync(path.join(REPO, dir), path.join(target, dir), { recursive: true })
 fs.mkdirSync(path.join(target, 'dashboard'), { recursive: true })
 fs.cpSync(path.join(REPO, 'dashboard', 'dist'), path.join(target, 'dashboard', 'dist'), { recursive: true })
-for (const file of ['README.md', 'CHANGELOG.md', 'LICENSE']) {
+for (const file of ['README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
   if (fs.existsSync(path.join(REPO, file))) fs.cpSync(path.join(REPO, file), path.join(target, file))
 }
 

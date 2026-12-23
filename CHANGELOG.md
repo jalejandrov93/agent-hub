@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The dashboard has two places, **Now** and **Setup** (Routing, Accounts,
+  Approvals, Preferences), in place of the previous views. Old addresses
+  redirect.
 - **Node.js 22.12 or later is now required** (was 20.19), by `better-sqlite3` 13
   and Vitest 5. All dependencies are on their latest release, including
   TypeScript 7.1 and the MCP SDK 2.6; `@types/node` follows Node 24.
@@ -25,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `agys list` is read by column name, so its new STATUS and TIER columns no
+  longer shift the email and priority, and the default account is found when it
+  is marked in the STATUS column.
 - A scoped writer whose task named the caller's checkout by absolute path could
   edit it directly, bypassing the scratch copy and `writeScope`. Those paths now
   point at the copy.
@@ -37,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Each job records who asked for it: `dispatcherRoot` (git root of the MCP
+  server's cwd, else the cwd) and, when the harness exposes it,
+  `harnessSessionId`.
+- `GET /api/routes`: who takes each task now, and who is next.
+- agent-hub logo, and third-party notices for the fonts and libraries shipped
+  in the dashboard.
 - `verification.outcome` (`passed`, `failed`, `could_not_check`), a warning when
   a finished job's checks failed or could not run, and `checks*` fields in
   `agents_metrics`. Routing does not read them.
