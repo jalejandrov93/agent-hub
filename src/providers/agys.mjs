@@ -32,50 +32,87 @@ export function parseAgysList(stdout) {
   if (typeof stdout !== 'string') return []
   const lines = stdout.split(/\r?\n/)
   const profiles = []
+  let columns = null
 
   for (const rawLine of lines) {
     const line = rawLine.trim()
     if (!line) continue
-    if (/^(Active )?Profiles:/i.test(line)) continue
-    if (/^PROFILE\b/i.test(line)) continue
+    if (/^(Active\s+)?Profiles:/i.test(line)) continue
+    if (/^PROFILE\b/i.test(line)) {
+      columns = Array.from(line.matchAll(/\S+/g), (match) => ({
+        name: match[0].toUpperCase(),
+        start: match.index,
+      }))
+      continue
+    }
     if (/^[-=]+$/.test(line)) continue
 
     let name = ''
     let active = false
-    let rest = ''
+    let rawPrio
+    let rawEmail
+    let rawPath
+    let status
+    let tier
 
-    const defaultMatch = line.match(/^(\S+)\s+\(default\)(?:\s+(.*))?$/)
-    if (defaultMatch) {
-      name = defaultMatch[1].trim()
-      active = true
-      rest = defaultMatch[2]?.trim() ?? ''
+    if (columns) {
+      const values = {}
+      for (let index = 0; index < columns.length; index++) {
+        const column = columns[index]
+        const end = columns[index + 1]?.start ?? line.length
+        values[column.name] = line.slice(column.start, end).trim()
+      }
+
+      const rawName = values.PROFILE ?? ''
+      const defaultMatch = rawName.match(/^(\S+)\s+\(default\)$/)
+      if (defaultMatch) {
+        name = defaultMatch[1].trim()
+        active = true
+      } else {
+        name = rawName.split(/\s+/)[0]
+      }
+
+      rawPrio = values.PRIO
+      rawEmail = values.EMAIL
+      rawPath = values.PATH?.split(/\s+/).join(' ')
+      status = values.STATUS
+      tier = values.TIER
     } else {
-      const parts = line.split(/\s+/)
-      name = parts[0]
-      rest = parts.slice(1).join(' ')
+      let rest = ''
+      const defaultMatch = line.match(/^(\S+)\s+\(default\)(?:\s+(.*))?$/)
+      if (defaultMatch) {
+        name = defaultMatch[1].trim()
+        active = true
+        rest = defaultMatch[2]?.trim() ?? ''
+      } else {
+        const parts = line.split(/\s+/)
+        name = parts[0]
+        rest = parts.slice(1).join(' ')
+      }
+
+      const tokens = rest ? rest.split(/\s+/) : []
+      // Legacy columns without a header: PRIO, EMAIL, CONFIG, PATH
+      rawPrio = tokens[0]
+      rawEmail = tokens[1]
+      rawPath = tokens.slice(3).join(' ') || tokens[3]
     }
 
     if (!name) continue
-
-    const tokens = rest ? rest.split(/\s+/) : []
-    // Columns: PRIO, EMAIL, CONFIG, PATH
-    const rawPrio = tokens[0]
-    const rawEmail = tokens[1]
-    const rawPath = tokens.slice(3).join(' ') || tokens[3]
 
     const priority = Number.isFinite(Number(rawPrio)) ? Number(rawPrio) : 0
     const email = rawEmail && rawEmail !== '(-)' ? rawEmail : null
     const path = rawPath && rawPath !== '(-)' ? rawPath : null
 
-    profiles.push(
-      normalizeProfile({
-        name,
-        email,
-        active,
-        priority,
-        path,
-      })
-    )
+    const profile = normalizeProfile({
+      name,
+      email,
+      active,
+      priority,
+      path,
+    })
+    if (columns?.some((column) => column.name === 'STATUS')) profile.status = status || null
+    if (columns?.some((column) => column.name === 'TIER')) profile.tier = tier || null
+    profiles.push(profile)
   }
 
   return profiles
