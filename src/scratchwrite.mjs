@@ -61,7 +61,7 @@ export function assertWriteScope(writeScope, mode) {
   }
 }
 
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 
 /** `text` as it may be written in a prompt: raw, shell-escaped or URL-encoded spaces. */
 const writtenForms = (text) => (text.includes(' ') ? [text, text.replaceAll(' ', '\\ '), encodeURI(text)] : [text])
@@ -129,7 +129,7 @@ export function rewriteCheckoutPaths(text, { root, dir, cwd = null, copyCwd = nu
   const alternatives = [...spellings.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')
   // Before: not in the middle of a longer path, except a glued flag (`-C/repo`).
   // After: the end, a separator, or punctuation that cannot continue a name.
-  const mention = new RegExp(`(?:(?<![\\w.-])|(?<=(?:^|\\s)-[A-Za-z]))(?:${alternatives})(?=$|[/\\s"'\`)\\]}<>,;:!?|&*\\\\]|\\.(?!\\w))`, 'g')
+  const mention = new RegExp(`(?:(?<![\\w.-])|(?<=(?:^|\\s)-[A-Za-z]))(?:${alternatives})(?=$|[/\\s"'\`)\\]}<>,;:!?|&*\\\\\\p{Pi}\\p{Pf}–—…（）。，、：；]|\\.(?!\\w))`, 'gu')
   return String(text).replace(mention, (match, offset, whole) => {
     const { from, to } = spellings.get(match)
     const after = whole.slice(offset + match.length)

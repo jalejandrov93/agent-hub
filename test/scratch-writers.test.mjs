@@ -628,6 +628,7 @@ test('truthful-results S1: rewriteCheckoutPaths leaves sibling directories and c
   fs.mkdirSync(`${root} (copy)`)
   assert.equal(rewrite(`read ${root} (copy)/x`), `read ${root} (copy)/x`, 'a sibling whose name has spaces')
   fs.rmdirSync(`${root} (copy)`)
+  for (const [open, close] of [['“', '”'], ['«', '»'], ['', '—now'], ['', '… ok'], ['', '’s files'], ['（', '）'], ['', '。']]) assert.equal(rewrite(`${open}${root}${close}`), `${open}${dir}${close}`)
   assert.equal(rewrite(`in ${root} (the main one)`), `in ${dir} (the main one)`)
   fs.mkdirSync(path.join(root, 'empty'))
   assert.equal(rewrite(`write into ${root}/empty`), `write into ${dir}/empty`, 'git does not carry an empty directory')

@@ -23,7 +23,7 @@ Plan: `docs/improvement-plan-2026-12-22.md`. Phases 3-7 are out of scope here.
 - [x] T1 (S1, S2) — inline. RED: the agent changed out-of-scope `docs/d.txt` in the real checkout; GREEN after the fix. High risk item 2 (guards): own commit f40750a.
 - [x] T2 (S3) — inline. Commit 2fbaebf.
 - [x] T3 (S4, S5) — inline. Commit 6f028c4. Live data: `/api/state` 10.9 MB to 216 KB; graph 37 s off-thread, slowest state call meanwhile 1.2 s.
-- [ ] T4 — independent verifier over the branch (T1 names item 2), then docs and close.
+- [ ] T4 — independent verifier done (L6, L9); native review pending.
 
 ## Log
 
@@ -35,3 +35,4 @@ Plan: `docs/improvement-plan-2026-12-22.md`. Phases 3-7 are out of scope here.
 - L6 — Independent verifier: S2, S4, S5 met; three blockers. B1: a symlinked `cwd` leaked. B2: directories such as `<repo>@next` were rewritten (regression). B3: "command not found" inside a failing test report was classified as "could not check".
 - L7 — Correction batch for B1-B3, plus the title, `OLDPWD`, empty directories, `-C<repo>` and the History copy. L3 is narrowed: "could not check" now needs no exit code, 126/127, or pnpm's own not-installed warning together with the shell's "not found" line.
 - L8 — Accepted: `delegate` returns before the job ends, so it cannot carry the empty-write warning; `job_status`, `job_wait` and `job_result` do. Unscoped writes that change nothing also get the warning, as S2 asks.
+- L9 — Recheck: B1-B3 fixed. The correction had stopped rewriting a bare checkout path followed by typographic punctuation (`”`, `»`, `—`, `…`); fixed with a RED test. Accepted: `R#L3`, `R=1`, `R@HEAD`, `R(main)` stay unrewritten, since they are indistinguishable from a sibling directory name.
