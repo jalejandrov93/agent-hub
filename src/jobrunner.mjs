@@ -112,6 +112,15 @@ function skippedVerification(reason) {
   return { ok: null, checks: [], skipped: true, reason }
 }
 
+/** A diagnostic that must never fail the job: its value, or null when it cannot be read. */
+function optional(read) {
+  try {
+    return read()
+  } catch {
+    return null
+  }
+}
+
 /**
  * Why a "succeeded" write left nothing behind. `callerDiff` (scoped writers
  * only) is what changed in the caller's checkout during the run: either the
@@ -621,7 +630,7 @@ export function startJob({
   const snapshot = dropScratchOnThrow(() => (mode === 'read' || (mode === 'write' && !scratchWriter) ? takeSnapshotFn(cwd, { env }) : null))
   // Only used to explain an empty result (S2 of truthful-results): what moved
   // in the caller's tree during the run. Never a reason to fail the job.
-  const callerSnapshot = dropScratchOnThrow(() => (scratchWriter ? takeSnapshotFn(cwd, { env }) : null))
+  const callerSnapshot = scratchWriter ? optional(() => takeSnapshotFn(cwd, { env })) : null
   // What a read job wrote inside its scratch copy (reported, discarded).
   const scratchSnapshot = dropScratchOnThrow(() => (scratch && mode === 'read' ? takeSnapshotFn(scratch.cwd, { env }) : null))
 
@@ -1109,7 +1118,7 @@ async function finishJob({
 
   const noChanges = writeCopy ? scratchWrite.appliedPaths.length === 0 : mode === 'write' && Boolean(diff && !diff.unverifiable && !diff.changed)
 
-  if (noChanges) appendWarning(jobId, noChangesWarning(callerSnapshot && diffSnapshotsFn(callerSnapshot, takeSnapshotFn(cwd, { env }))), env)
+  if (noChanges) appendWarning(jobId, noChangesWarning(callerSnapshot && optional(() => diffSnapshotsFn(callerSnapshot, takeSnapshotFn(cwd, { env })))), env)
 
   // D2: the job just reached 'succeeded' -- run its verify checks here, in
   // the foreground, before this function returns. startJob releases the

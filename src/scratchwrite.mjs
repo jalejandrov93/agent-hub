@@ -113,6 +113,32 @@ function onlyInCheckout(original, copied) {
 }
 
 /**
+ * The path under `from` that `after` (the text following its mention) names,
+ * matched against what is on disk so any file name works, spaces included.
+ * Null when it names nothing that exists.
+ */
+function namedPath(from, after) {
+  let rel = ''
+  let rest = after
+  while (/^\/[^/\s]/.test(rest)) {
+    let names
+    try {
+      names = fs.readdirSync(path.join(from, rel))
+    } catch {
+      return null
+    }
+    const text = rest.slice(1)
+    const name = names
+      .filter((n) => text.startsWith(n) && !/^(?:[\p{L}\p{N}_@+-]|\.[\p{L}\p{N}_])/u.test(text.slice(n.length)))
+      .sort((a, b) => b.length - a.length)[0]
+    if (!name) return null
+    rel = path.join(rel, name)
+    rest = text.slice(name.length)
+  }
+  return rel || null
+}
+
+/**
  * Point every mention of the caller's checkout in a scoped writer's prompt at
  * its scratch copy. An agent told to edit `/repo/src/a.js` edits exactly that
  * file, bypassing the copy and its writeScope, so the prompt must not name
@@ -135,7 +161,8 @@ export function rewriteCheckoutPaths(text, { root, dir, cwd = null, copyCwd = nu
     const after = whole.slice(offset + match.length)
     if (siblings.get(from).some((suffix) => after.startsWith(suffix))) return match
     const rel = (after.match(/^\/[\w.@+/-]*/)?.[0] ?? '').replace(/^\/+/, '').replace(/[./]+$/, '')
-    if (rel && onlyInCheckout(path.join(from, rel), path.join(to, rel))) return match
+    const named = [rel, namedPath(from, after)].filter(Boolean)
+    if (named.some((p) => onlyInCheckout(path.join(from, p), path.join(to, p)))) return match
     return to
   })
 }

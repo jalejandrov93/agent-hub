@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readRepos, buildWorkGraph, getWorkGraph } from '../src/workGraph.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { readRepos, buildWorkGraph, getWorkGraph, getWorkGraphAsync } from '../src/workGraph.mjs'
 
 // --- fake execGit helpers -------------------------------------------------
 //
@@ -458,4 +461,23 @@ test('getWorkGraph never runs git for the cwd of a job outside the 24h window', 
   assert.deepEqual([...cwds], ['/live'])
   assert.ok(result.nodes.some((n) => n.id === 'job:live'))
   assert.ok(!result.nodes.some((n) => n.id === 'job:old'))
+})
+
+test('getWorkGraphAsync answers from a worker, shares one run and starts again after it', async () => {
+  const env = { ...process.env, AGENT_HUB_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-graph-')) }
+  try {
+    const first = getWorkGraphAsync({ env })
+    assert.equal(getWorkGraphAsync({ env }), first)
+    let turns = 0
+    const tick = setInterval(() => turns++, 1)
+    const graph = await first
+    clearInterval(tick)
+    assert.ok(turns > 0, 'the event loop kept running')
+    assert.deepEqual([graph.repos, graph.nodes, graph.edges], [[], [], []])
+    const next = getWorkGraphAsync({ env })
+    assert.notEqual(next, first)
+    await next
+  } finally {
+    fs.rmSync(env.AGENT_HUB_HOME, { recursive: true, force: true })
+  }
 })

@@ -234,7 +234,9 @@ function checkOutcome(check) {
 export function verificationOutcome(verification) {
   if (!verification || verification.skipped || typeof verification.ok !== 'boolean') return null
   if (verification.ok) return 'passed'
-  const outcomes = (verification.checks ?? []).map(checkOutcome)
+  // Reads stored records, which may be damaged: never throw on one.
+  const checks = Array.isArray(verification.checks) ? verification.checks : []
+  const outcomes = checks.filter(Boolean).map(checkOutcome)
   return outcomes.includes('failed') ? 'failed' : 'could_not_check'
 }
 
