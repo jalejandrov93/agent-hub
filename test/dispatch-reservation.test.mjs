@@ -4,7 +4,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { spawn } from 'node:child_process'
+import { dispatch } from '../src/dispatch.mjs'
 import { listJobs } from '../src/jobstore.mjs'
+import { closeDb, getDb, getDispatchReservation } from '../src/storage/index.mjs'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-dispatch-reservation-'))
@@ -176,4 +178,15 @@ test('T2: two waiters that both observe the same stale dispatch-key holder take 
   const jobIds = new Set(results.map((r) => r.parsed.jobId))
   assert.equal(jobIds.size, 1, `both waiters must end up sharing the same job, got ${JSON.stringify([...jobIds])}`)
   assert.equal([...jobIds][0], jobs[0].jobId)
+})
+
+test('a dispatch that never started a job releases its key, so a retry does not wait for it', async () => {
+  const env = { ...process.env, AGENT_HUB_HOME: tmpHome() }
+  const dispatchKey = 'released-on-failure'
+  await assert.rejects(
+    dispatch({ task: 't', cwd: env.AGENT_HUB_HOME, taskType: 'recon', dispatchKey, env, waitMode: 'none', routeFn: async () => ({ primary: null, reason: 'nobody can take it' }) }),
+    /nobody can take it/
+  )
+  assert.equal(getDispatchReservation(getDb(env), dispatchKey), null)
+  closeDb(env)
 })
