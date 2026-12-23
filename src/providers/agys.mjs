@@ -36,7 +36,7 @@ export function parseAgysList(stdout) {
   for (const rawLine of lines) {
     const line = rawLine.trim()
     if (!line) continue
-    if (/^Active Profiles:/i.test(line)) continue
+    if (/^(Active )?Profiles:/i.test(line)) continue
     if (/^PROFILE\b/i.test(line)) continue
     if (/^[-=]+$/.test(line)) continue
 

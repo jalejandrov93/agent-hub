@@ -598,6 +598,8 @@ test('parseAgysList parses fixture and handles spacing, (default), and (-)', () 
 
   assert.deepEqual(parseAgysList(''), [])
   assert.deepEqual(parseAgysList('Active Profiles:\n'), [])
+  // Newer agys prints a shorter heading; it must never become an account the hub can pick.
+  assert.deepEqual(parseAgysList('Profiles:\nPROFILE    STATUS\n'), [])
 })
 
 test('parseAgysQuota tolerantly parses valid json and junk input', () => {
