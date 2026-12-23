@@ -52,6 +52,16 @@ holds the last 20,000 jobs.
 If the hub dies while a scoped writer runs, the changes in its scratch copy are
 saved as the job's `scope.patch` before the copy is removed.
 
+## Disk used by worktrees
+
+`agent-hub worktrees` (`--json` for scripts) lists the git worktrees of every
+repository agents worked in, largest first. A worktree is listed under "Nothing
+would be lost" only when it has no uncommitted files, no commits missing from a
+remote, no local files such as `.env`, no running job, no lock, and no use in the
+last 7 days. The command removes nothing.
+
+Sizes count files that worktrees share, such as pnpm packages, in each worktree.
+
 ## Who asked for a job
 
 Besides `repo` (the project the job runs in), `result.json` records its

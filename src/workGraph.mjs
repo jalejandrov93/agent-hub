@@ -96,8 +96,8 @@ function repoRootFor(cwd, execGit) {
   return path.dirname(commonDir)
 }
 
-/** Parses `git worktree list --porcelain` output into `{ path, branch, head, isMain }[]`; the first block is always the main worktree. */
-function parseWorktreePorcelain(output) {
+/** Parses `git worktree list --porcelain` output into `{ path, branch, head, isMain, locked }[]`; the first block is always the main worktree. */
+export function parseWorktreePorcelain(output) {
   const entries = []
   let current = null
 
@@ -115,12 +115,13 @@ function parseWorktreePorcelain(output) {
     } else if (current) {
       if (key === 'HEAD') current.head = value
       else if (key === 'branch') current.branch = value.replace(/^refs\/heads\//, '')
-      // 'detached', 'bare', 'locked', 'prunable' carry no branch identity — current.branch stays null.
+      else if (key === 'locked') current.locked = true
+      // 'detached', 'bare', 'prunable' carry no branch identity — current.branch stays null.
     }
   }
   if (current) entries.push(current)
 
-  return entries.map((e, idx) => ({ path: e.path, branch: e.branch, head: e.head, isMain: idx === 0 }))
+  return entries.map((e, idx) => ({ path: e.path, branch: e.branch, head: e.head, isMain: idx === 0, ...(e.locked ? { locked: true } : {}) }))
 }
 
 /**
