@@ -10,6 +10,8 @@
  * supportsWake=false. Harness Profiles quedan como están (no behavior
  * change): this module only records provenance.
  */
+import { execFileSync } from 'node:child_process'
+import { updateResult } from '../jobstore.mjs'
 import { getDb, upsertHarnessOrigin, getHarnessOrigin } from '../storage/index.mjs'
 
 /**
@@ -61,17 +63,48 @@ export function harnessSessionIdFromExtra(extra) {
 }
 
 /**
+ * Harness session id of the dispatching session, read from the environment
+ * the harness passes to its MCP server child (Claude Code sets
+ * CLAUDE_CODE_SESSION_ID). Returns null when absent.
+ */
+export function harnessSessionIdFromEnv(env = process.env) {
+  const v = env?.CLAUDE_CODE_SESSION_ID
+  return typeof v === 'string' && v.length > 0 ? v : null
+}
+
+/**
+ * Repo root of the dispatcher: `git rev-parse --show-toplevel` from the MCP
+ * server's cwd (the harness starts it in the project dir), else the cwd.
+ */
+export function dispatcherRepoRoot(cwd = process.cwd()) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim()
+    if (out) return out
+  } catch { /* not a git repo */ }
+  return cwd || null
+}
+
+/**
  * Best-effort origin capture for dispatch/delegate handlers: records the
- * mapping only when both a jobId and a harness session id are known,
- * never throws (origin bookkeeping must not fail a dispatch).
+ * dispatcher in harness_origins and merges `harnessSessionId?` + `repo.root`
+ * into the job's result.json (additive). Never throws.
  * @returns {object|null} the stored row, or null when skipped/failed
  */
-export function recordDispatchOrigin({ jobId, extra, harness, env = process.env } = {}) {
+export function recordDispatchOrigin({ jobId, extra, harness, env = process.env, cwd } = {}) {
   try {
     if (jobId == null || String(jobId).length === 0) return null
-    const harnessSessionId = harnessSessionIdFromExtra(extra)
-    if (harnessSessionId == null) return null
-    return recordOrigin({ jobId, harnessSessionId, harness, env })
+    const harnessSessionId = harnessSessionIdFromExtra(extra) ?? harnessSessionIdFromEnv(env)
+    const root = dispatcherRepoRoot(cwd ?? process.cwd())
+    const resolvedHarness = harness ?? (harnessSessionIdFromEnv(env) ? 'claude-code' : null)
+    let row = null
+    if (harnessSessionId != null) row = recordOrigin({ jobId, harnessSessionId, harness: resolvedHarness, env })
+    try {
+      updateResult(String(jobId), {
+        ...(harnessSessionId != null ? { harnessSessionId } : {}),
+        ...(root ? { repo: { root } } : {}),
+      }, env)
+    } catch { /* job record missing: skip */ }
+    return row
   } catch {
     return null
   }
