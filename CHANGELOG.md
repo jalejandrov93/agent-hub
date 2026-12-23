@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Node.js 22.12 or later is now required** (was 20.19), by `better-sqlite3` 13
+  and Vitest 5. All dependencies are on their latest release, including
+  TypeScript 7.1 and the MCP SDK 2.6; `@types/node` follows Node 24.
+- The dashboard is linted with oxlint (`dashboard/.oxlintrc.json`) instead of
+  ESLint. `shadcn` is now a development dependency.
 - `multi-agent-orchestrator` skill v3.0: host-neutral `SKILL.md` (499 → ~135
   lines) with `dispatch` as the default path; situational material moved to
   one-level references (`execution-patterns`, `error-recovery`, `cloud-jules`,
