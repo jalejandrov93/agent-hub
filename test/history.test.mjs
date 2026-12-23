@@ -11,6 +11,7 @@ import { historyReport, purgeHistory, rescueWriterCopies, rotateEvents } from '.
 import { closeDb, getDb, getJob } from '../src/storage/index.mjs'
 import { createScratchCopy } from '../src/scratchcopy.mjs'
 import { startScheduler } from '../src/scheduler.mjs'
+import { withJsonLock } from '../src/fsutil.mjs'
 import { recordScratchBase } from '../src/scratchwrite.mjs'
 
 const BIN = path.join(import.meta.dirname, '..', 'bin', 'agent-hub')
@@ -47,7 +48,11 @@ test('jobs older than a day go; recent ones and any that may hold work stay', as
     const applied = job(env, 'applied', 30, { scratchWrite: { base: 'x', applied: true, appliedPaths: ['a'], discardedPaths: [], patchPath: '/p' } })
     fs.writeFileSync(path.join(env.AGENT_HUB_HOME, 'runs', applied, 'scope.patch'), 'diff')
     const cloud = job(env, 'cloud', 30, { agent: 'jules', remote_state: 'AWAITING_USER_FEEDBACK' })
-    const cloudDone = job(env, 'cloud done', 30, { agent: 'jules', remote_state: 'COMPLETED' })
+    const cloudDone = job(env, 'cloud done', 30, { agent: 'jules', remote_state: 'COMPLETED', remote: { state: 'COMPLETED', prUrl: 'https://example.com/pr/1' } })
+    const cloudPatch = job(env, 'cloud patch', 30, { agent: 'jules', remote_state: 'COMPLETED' })
+    const cloudStale = job(env, 'cloud stale', 30, { agent: 'jules', remote_state: 'COMPLETED', remote: { state: 'IN_PROGRESS', prUrl: 'x' } })
+    const probe = job(env, 'probe', 30)
+    fs.writeFileSync(path.join(env.AGENT_HUB_HOME, 'learnings.json'), JSON.stringify({ version: 1, learnings: [{ id: 'l', status: 'pending', probes: [{ probeId: 'p', controlJobId: probe, treatmentJobId: 'gone' }] }] }))
     const parent = job(env, 'parent of a recent reply', 30)
     updateResult(recent, { parentJobId: parent }, env)
 
@@ -58,16 +63,53 @@ test('jobs older than a day go; recent ones and any that may hold work stay', as
       [patch]: 'unapplied patch',
       [loose]: 'unapplied patch',
       [cloud]: 'open cloud session',
+      [cloudStale]: 'open cloud session',
+      [cloudPatch]: 'cloud session without a pull request',
+      [probe]: 'undecided learning',
       [parent]: 'earlier turn of a kept job',
     })
     assert.deepEqual(report.remove.map((r) => r.jobId).sort(), [old, applied, cloudDone].sort())
-    assert.equal(listJobs(env).length, 9, 'a report deletes nothing')
+    assert.equal(listJobs(env).length, 12, 'a report deletes nothing')
 
     const done = await purgeHistory({ env })
     assert.equal(done.removed, 3)
     for (const id of [old, applied, cloudDone]) assert.equal(exists(env, id), false)
-    for (const id of [recent, running, patch, loose, cloud, parent]) assert.equal(exists(env, id), true)
+    for (const id of [recent, running, patch, loose, cloud, cloudStale, cloudPatch, probe, parent]) assert.equal(exists(env, id), true)
     assert.equal(getJob(getDb(env), old), null, 'the database row goes with the folder')
+  } finally { closeDb(env) }
+})
+
+test('a job that gets a reply during the purge stays', async () => {
+  const env = setup()
+  try {
+    const parent = job(env, 'parent', 40)
+    const first = job(env, 'deleted first', 30)
+    const purge = purgeHistory({ env })
+    assert.equal(exists(env, first), false)
+    const { jobId: reply } = createJob({ agent: 'agy', model: 'm', task: 't', cwd: '/w/app', mode: 'read', parentJobId: parent, env })
+    assert.equal(readResult(reply, env).parentJobId, parent)
+    assert.equal((await purge).removed, 1)
+    assert.equal(exists(env, parent), true)
+  } finally { closeDb(env) }
+})
+
+test('a damaged record is left alone and does not stop the rest', async () => {
+  const env = setup()
+  try {
+    const old = job(env, 'old', 30)
+    const broken = { empty: '{}', noDates: '{"jobId":"noDates","status":"running","agent":"agy"}', garbage: '{"jobId":' }
+    for (const [id, text] of Object.entries(broken)) {
+      fs.mkdirSync(path.join(env.AGENT_HUB_HOME, 'runs', id))
+      fs.writeFileSync(path.join(env.AGENT_HUB_HOME, 'runs', id, 'result.json'), text)
+    }
+    // A purge killed half way through a line must not take the next one with it.
+    fs.writeFileSync(path.join(env.AGENT_HUB_HOME, 'history.jsonl'), '{"jobId":"cut sh')
+    execFileSync(process.execPath, [BIN, 'history'], { env: { ...process.env, ...env } })
+    const { removed, failed } = await purgeHistory({ env })
+    assert.deepEqual({ removed, failed }, { removed: 1, failed: [] })
+    assert.equal(exists(env, old), false)
+    for (const id of Object.keys(broken)) assert.equal(exists(env, id), true)
+    assert.equal(computeMetrics({ env }).rows.find((row) => row.agent === 'agy' && row.model === 'm').samples, 1)
   } finally { closeDb(env) }
 })
 
@@ -132,6 +174,12 @@ test('a crashed writer copy is saved as a patch before anything removes it', () 
     const ended = readResult(id, env).updatedAt
     assert.deepEqual(rescueWriterCopies({ env, now: Date.parse(ended) + 60_000 }), [])
     assert.equal(fs.existsSync(copy.dir), true)
+
+    // Another session is already saving it: reading a copy that is being removed would save deletions.
+    withJsonLock(path.join(env.AGENT_HUB_HOME, 'runs', id, 'rescue'), () => {
+      assert.deepEqual(rescueWriterCopies({ env, now: Date.parse(ended) + 2 * HOUR }), [])
+    })
+    assert.equal(readResult(id, env).scratchWrite, undefined)
 
     assert.deepEqual(rescueWriterCopies({ env, now: Date.parse(ended) + 2 * HOUR }), [id])
     const { scratchWrite } = readResult(id, env)

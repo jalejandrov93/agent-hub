@@ -102,10 +102,10 @@ function getOrUpdateIndex(runsDir) {
 
 /** The fields computeMetrics() reads, plus where the job worked. Kept when history.mjs deletes the job. */
 export function summarizeJob(job) {
-  const { jobId, agent, model, mode, taskType, status, errorKind, createdAt, updatedAt, tokens, costUsd, verified, judge_verdict, revision, attempt, title, cwd } = job
+  const { jobId, agent, model, mode, taskType, status, errorKind, createdAt, updatedAt, tokens, costUsd, verified, judge_verdict, revision, attempt, variant, harness, title, cwd } = job
   const outcome = verificationOutcome(job.verification)
   return {
-    jobId, agent, model, mode, taskType, status, errorKind, createdAt, updatedAt, tokens, costUsd, verified, judge_verdict, revision, attempt,
+    jobId, agent, model, mode, taskType, status, errorKind, createdAt, updatedAt, tokens, costUsd, verified, judge_verdict, revision, attempt, variant, harness,
     ...(outcome ? { checks: outcome } : {}),
     title, cwd, branch: job.repo?.branch,
   }

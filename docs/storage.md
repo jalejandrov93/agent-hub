@@ -36,6 +36,8 @@ rows) unless:
 | Unapplied patch | It may be the only copy of the changes. |
 | Unsaved copy | A scoped writer's scratch copy still exists. |
 | Open cloud session | Jules has not finished, or its state is unknown. |
+| Cloud session without a pull request | Its patch exists only in that session. |
+| Undecided learning | Its probe still has to be compared. |
 | Open assignment or workflow | Something can still continue from it. |
 | Earlier turn of a kept job | A reply resumes the turn before it. |
 

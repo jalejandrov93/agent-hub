@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { paths } from './config.mjs'
 import { withJsonLock, writeTextAtomic } from './fsutil.mjs'
+import { listLearnings } from './learnings.mjs'
 import { listJobs, readResult, resultPath, updateResult } from './jobstore.mjs'
 import { summarizeJob } from './metrics.mjs'
 import { holdsWork, RECENT_WINDOW_MS } from './retention.mjs'
@@ -20,6 +21,7 @@ import { deleteJobRows, getDb, listOpenWork } from './storage/index.mjs'
 const FINISHED = new Set(['succeeded', 'failed', 'canceled'])
 const CLOUD_DONE = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'CANCELLED'])
 const RESCUE_AFTER_MS = 60 * 60 * 1000
+const RESCUE_LOCK = { retries: 1, staleMs: 60 * 60 * 1000 }
 /** About 0.4 KB a line, so the file stays under 10 MB. */
 const MAX_SUMMARIES = 20_000
 
@@ -36,11 +38,42 @@ function keepReason(job, { env, now, open }) {
   if (holdsWork(job)) return 'unapplied patch'
   if (job.scratchWrite?.applied !== true && fs.existsSync(path.join(jobDir(job.jobId, env), 'scope.patch'))) return 'unapplied patch'
   if (job.mode === 'write' && fs.existsSync(path.join(paths(env).home, 'scratch', job.jobId))) return 'unsaved copy'
-  const remote = job.remote_state ?? job.remote?.state
-  if ((job.agent === 'jules' || job.remote) && !CLOUD_DONE.has(String(remote ?? '').toUpperCase())) return 'open cloud session'
+  if (job.agent === 'jules' || job.remote) {
+    const states = [job.remote_state, job.remote?.state].filter(Boolean).map((state) => String(state).toUpperCase())
+    if (states.length === 0 || states.some((state) => !CLOUD_DONE.has(state))) return 'open cloud session'
+    // Its patch exists only in the session, and this record is the way to it.
+    if (states.includes('COMPLETED') && !job.remote?.prUrl) return 'cloud session without a pull request'
+  }
+  if (open.probes.has(job.jobId)) return 'undecided learning'
   if (open.jobs.has(job.jobId) || (job.sessionId && open.sessions.has(job.sessionId))) return 'open assignment'
   if (job.workflow_id && open.workflows.has(job.workflow_id)) return 'open workflow'
   return null
+}
+
+function openWork(ctx, env) {
+  const undecided = listLearnings({}, env).filter((learning) => learning.status !== 'approved' && learning.status !== 'rejected')
+  const probes = undecided.flatMap((learning) => learning.probes ?? []).flatMap((probe) => [probe.controlJobId, probe.treatmentJobId])
+  return { ...listOpenWork(ctx), probes: new Set(probes) }
+}
+
+const jobFolders = (env) => {
+  try {
+    return fs.readdirSync(paths(env).runsDir).filter((name) => !name.startsWith('.'))
+  } catch {
+    return []
+  }
+}
+
+/** Whether a job that started after `known` was listed replies to `jobId`. */
+function hasNewReply(jobId, known, env) {
+  return jobFolders(env).some((id) => {
+    if (known.has(id)) return false
+    try {
+      return readResult(id, env).parentJobId === jobId
+    } catch {
+      return true // being created right now: it may be the reply
+    }
+  })
 }
 
 function dirBytes(dir) {
@@ -59,8 +92,9 @@ function dirBytes(dir) {
 /** What a purge would do now: `{ remove, keep }`, each job with its size and, when kept, why. Changes nothing. */
 export function historyReport({ env = process.env, now = Date.now() } = {}) {
   const ctx = getDb(env)
-  const open = listOpenWork(ctx)
-  const jobs = listJobs(env)
+  const open = openWork(ctx, env)
+  // A record without an id cannot be judged, so it is never touched.
+  const jobs = listJobs(env).filter((job) => job?.jobId)
   const byId = new Map(jobs.map((job) => [job.jobId, job]))
   const reasons = new Map()
   for (const job of jobs) {
@@ -90,11 +124,12 @@ export function historyReport({ env = process.env, now = Date.now() } = {}) {
 }
 
 /** Delete one job after checking it again under its own lock. */
-function removeJob(jobId, { env, now, ctx }) {
+function removeJob(jobId, { env, now, ctx, known }) {
   return withJsonLock(resultPath(jobId, env), () => {
     const job = readResult(jobId, env)
-    if (keepReason(job, { env, now, open: listOpenWork(ctx) })) return false
-    fs.appendFileSync(paths(env).historyFile, JSON.stringify(summarizeJob(job)) + '\n')
+    if (keepReason(job, { env, now, open: openWork(ctx, env) }) || hasNewReply(jobId, known, env)) return false
+    // The newline goes first: a line cut short by a crash then spoils only itself.
+    fs.appendFileSync(paths(env).historyFile, '\n' + JSON.stringify(summarizeJob(job)))
     deleteJobRows(ctx, jobId)
     fs.rmSync(jobDir(jobId, env), { recursive: true, force: true })
     return true
@@ -108,10 +143,11 @@ function removeJob(jobId, { env, now, ctx }) {
 export async function purgeHistory({ env = process.env, now = Date.now(), limit = Infinity } = {}) {
   const rescued = rescueWriterCopies({ env, now })
   const ctx = getDb(env)
+  const known = new Set(jobFolders(env))
   const result = { removed: 0, bytes: 0, failed: [], rescued }
   for (const { jobId, bytes } of historyReport({ env, now }).remove.slice(0, limit)) {
     try {
-      if (removeJob(jobId, { env, now, ctx })) {
+      if (removeJob(jobId, { env, now, ctx, known })) {
         result.removed++
         result.bytes += bytes
       }
@@ -132,7 +168,7 @@ function trimSummaries(env) {
   } catch {
     return
   }
-  if (lines.length > MAX_SUMMARIES) writeTextAtomic(historyFile, lines.slice(-MAX_SUMMARIES).join('\n') + '\n')
+  if (lines.length > MAX_SUMMARIES) writeTextAtomic(historyFile, lines.slice(-MAX_SUMMARIES).join('\n'))
 }
 
 /**
@@ -150,25 +186,31 @@ export function rescueWriterCopies({ env = process.env, now = Date.now() } = {})
   }
   const rescued = []
   for (const jobId of ids) {
-    const dir = path.join(scratchRoot, jobId)
     try {
-      const job = readResult(jobId, env)
-      if (job.mode !== 'write' || !FINISHED.has(job.status) || job.scratchWrite || !job.scratchBase) continue
-      // The hub that ran it may still be saving the changes itself.
-      if (!(now - Date.parse(job.updatedAt) > RESCUE_AFTER_MS)) continue
-      const { inScope, outOfScope, patch } = collectScopedChanges({ dir, base: job.scratchBase, writeScope: job.writeScope })
-      const patchPath = patch.length > 0 ? path.join(jobDir(jobId, env), 'scope.patch') : null
-      if (patchPath) fs.writeFileSync(patchPath, patch)
-      updateResult(jobId, {
-        scratchWrite: { base: job.scratchBase, applied: false, appliedPaths: [], unappliedPaths: inScope, discardedPaths: outOfScope, patchPath, reason: 'the hub stopped before this job ended; its changes were saved as a patch' },
-      }, env)
-      removeScratchCopy({ dir })
-      rescued.push(jobId)
+      // One process at a time: a second one would read a copy that is being removed.
+      if (withJsonLock(path.join(jobDir(jobId, env), 'rescue'), () => rescueCopy(jobId, path.join(scratchRoot, jobId), { env, now }), RESCUE_LOCK)) rescued.push(jobId)
     } catch {
-      // no such job, or an unreadable copy: leave it
+      // no such job, another process has it, or an unreadable copy: leave it
     }
   }
   return rescued
+}
+
+function rescueCopy(jobId, dir, { env, now }) {
+  const job = readResult(jobId, env)
+  if (job.mode !== 'write' || !FINISHED.has(job.status) || job.scratchWrite || !job.scratchBase) return false
+  // The hub that ran it may still be saving the changes itself.
+  if (!(now - Date.parse(job.updatedAt) > RESCUE_AFTER_MS)) return false
+  // Without its own .git, git would use whatever repository is above it.
+  if (!fs.existsSync(path.join(dir, '.git'))) return false
+  const { inScope, outOfScope, patch } = collectScopedChanges({ dir, base: job.scratchBase, writeScope: job.writeScope })
+  const patchPath = patch.length > 0 ? path.join(jobDir(jobId, env), 'scope.patch') : null
+  if (patchPath) fs.writeFileSync(patchPath, patch)
+  updateResult(jobId, {
+    scratchWrite: { base: job.scratchBase, applied: false, appliedPaths: [], unappliedPaths: inScope, discardedPaths: outOfScope, patchPath, reason: 'the hub stopped before this job ended; its changes were saved as a patch' },
+  }, env)
+  removeScratchCopy({ dir })
+  return true
 }
 
 /**
@@ -178,18 +220,21 @@ export function rescueWriterCopies({ env = process.env, now = Date.now() } = {})
  */
 export function rotateEvents({ env = process.env, now = Date.now() } = {}) {
   const { eventsFile, previousEventsFile } = paths(env)
-  let first
-  try {
-    const fd = fs.openSync(eventsFile, 'r')
-    const head = Buffer.alloc(8192)
-    const read = fs.readSync(fd, head, 0, head.length, 0)
-    fs.closeSync(fd)
-    first = Date.parse(JSON.parse(head.toString('utf8', 0, read).split('\n')[0]).ts)
-  } catch {
-    return false
-  }
-  if (!(now - first > RECENT_WINDOW_MS)) return false
-  fs.renameSync(eventsFile, previousEventsFile)
-  fs.closeSync(fs.openSync(eventsFile, 'a'))
-  return true
+  // Two processes rotating at once would replace the previous day with nothing.
+  return withJsonLock(eventsFile, () => {
+    let first
+    try {
+      const fd = fs.openSync(eventsFile, 'r')
+      const head = Buffer.alloc(8192)
+      const read = fs.readSync(fd, head, 0, head.length, 0)
+      fs.closeSync(fd)
+      first = Date.parse(JSON.parse(head.toString('utf8', 0, read).split('\n')[0]).ts)
+    } catch {
+      return false
+    }
+    if (!(now - first > RECENT_WINDOW_MS)) return false
+    fs.renameSync(eventsFile, previousEventsFile)
+    fs.closeSync(fs.openSync(eventsFile, 'a'))
+    return true
+  })
 }

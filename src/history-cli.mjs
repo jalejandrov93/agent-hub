@@ -42,7 +42,7 @@ export async function runHistoryCli(args, { env = process.env, log = console.log
   const kept = Map.groupBy(report.keep, (row) => row.reason)
   for (const [reason, rows] of kept) {
     log(`\n${reason}: ${rows.length}`)
-    if (reason !== 'recent') for (const row of rows) log(`  ${row.createdAt.slice(0, 10)}  ${row.agent}  ${row.title ?? row.jobId}`)
+    if (reason !== 'recent') for (const row of rows) log(`  ${(row.createdAt ?? 'no date').slice(0, 10)}  ${row.agent}  ${row.title ?? row.jobId}`)
   }
   log('\nNothing was changed. To delete: agent-hub history purge --yes')
   return 0
