@@ -1463,3 +1463,33 @@ test('buildState keeps active, last-24h and work-holding jobs, and drops older f
   assert.deepEqual(jobs.map((j) => j.title).sort(), ['old-held-patch', 'old-running', 'recent'])
   assert.equal(jobs.find((j) => j.title === 'recent').verification.outcome, 'could_not_check', 'older records get their outcome at read time')
 })
+
+// dashboard-now S3: Now calls a job quiet from its last output, never from guesses.
+test('buildState reports the last output time of active jobs only, and none before the first output', () => {
+  const home = tmpHome()
+  const env = { ...process.env, AGENT_HUB_HOME: home }
+  const now = Date.parse('2026-12-22T12:00:00.000Z')
+  const at = '2026-12-22T11:00:00.000Z'
+  const wrote = new Date('2026-12-22T11:40:00.000Z')
+  const seed = (title, patch, stdout) => {
+    const dir = path.join(home, 'runs', title)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ jobId: title, agent: 'agy', model: 'm', title, cwd: '/x', mode: 'read', createdAt: at, updatedAt: at, ...patch }))
+    if (stdout === undefined) return
+    fs.writeFileSync(path.join(dir, 'stdout.log'), stdout)
+    fs.utimesSync(path.join(dir, 'stdout.log'), wrote, wrote)
+  }
+  seed('writing', { status: 'running' }, 'line')
+  seed('no-output-yet', { status: 'running' }, '')
+  seed('no-file', { status: 'queued' })
+  seed('done', { status: 'succeeded', finishedAt: at }, 'line')
+  seed('remote', { status: 'running', remote: { provider: 'jules', sessionId: 's', lastActivityAt: at } })
+
+  const { jobs } = buildState({ env, now })
+  const of = (id) => jobs.find((j) => j.jobId === id)
+  assert.equal(of('writing').lastActivityAt, wrote.toISOString())
+  assert.equal(of('no-output-yet').lastActivityAt, null)
+  assert.equal(of('no-file').lastActivityAt, null)
+  assert.equal(of('remote').lastActivityAt, at)
+  assert.equal('lastActivityAt' in of('done'), false)
+})

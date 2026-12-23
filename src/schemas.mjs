@@ -233,6 +233,8 @@ export const JobRecord = z
     pgid: nullableNumber,
     createdAt: z.string(),
     updatedAt: z.string(),
+    // Only on active jobs in /api/state: last output, null before the first one.
+    lastActivityAt: nullableString.optional(),
     taskType: TaskType.nullable().optional(),
     turnDepth: z.number().int().nonnegative().optional(),
     timeoutSource: TimeoutSource.optional(),
