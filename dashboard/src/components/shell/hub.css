@@ -36,13 +36,19 @@ body { background: transparent; overflow-x: clip; }
 .band h1:focus-visible { outline: 0; }
 .band > .wrap { position: relative; display: grid; grid-template-rows: auto 1fr auto; pointer-events: none; }
 .band .topline { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; font-size: 14px; pointer-events: auto; }
-.band .mark { font-weight: 600; letter-spacing: -.01em; margin-inline-end: 8px; }
+.band .mark { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -.01em; margin-inline-end: 8px; }
 .band nav { display: flex; gap: 4px; margin-inline-end: auto; }
 .band nav a { padding: 9px 12px; color: var(--ondim); border-radius: 6px; }
 .band nav a:hover { color: var(--on); }
 .band nav a[aria-current="page"] { color: var(--on); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
 .band .live { display: flex; align-items: center; gap: 6px; color: var(--ondim); }
 .band svg { width: 18px; height: 18px; flex: none; }
+.band .mark svg { width: auto; height: 24px; }
+.credit.wrap { display: flex; justify-content: end; padding-block: 0 20px; color: var(--dim); font-size: 14px; }
+.credit a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+.credit a:hover { color: var(--ink); }
+.credit a:focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; border-radius: 4px; }
+.credit svg { width: auto; height: 17px; color: var(--ink); }
 .band .tool { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; color: var(--ondim); cursor: pointer; }
 .band .tool:hover { color: var(--on); background: color-mix(in srgb, var(--on) 12%, transparent); }
 .band .only-dark, .dark .band .only-light { display: none; }

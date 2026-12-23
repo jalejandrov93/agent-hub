@@ -279,3 +279,10 @@ describe("Preferences", () => {
     await waitFor(() => expect(last()?.method).toBe("DELETE"))
   })
 })
+
+it("credits codedbyjav.cc at the foot of every page", async () => {
+  await open("/now")
+  expect((await screen.findByRole("link", { name: "by codedbyjav.cc" })).getAttribute("href")).toBe("https://codedbyjav.cc/")
+  await act(() => router.navigate({ to: "/preferences", search: {} }))
+  expect(screen.getByRole("link", { name: "by codedbyjav.cc" })).toBeTruthy()
+})

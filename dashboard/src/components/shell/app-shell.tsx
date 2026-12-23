@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { HubProvider } from "@/views/now/hub-context"
 import { SETUP_PAGES } from "@/lib/nav"
 import { Band } from "./band"
+import { CjMark } from "./logos"
 import "./hub.css"
 import "./setup.css"
 
@@ -36,6 +37,11 @@ export function AppShell() {
       <main id="main-content" className={setup ? "hub wrap setup" : "hub wrap"}>
         <Outlet />
       </main>
+      <footer className="hub wrap credit">
+        <a href="https://codedbyjav.cc/" target="_blank" rel="noopener noreferrer">
+          by <CjMark /> codedbyjav.cc
+        </a>
+      </footer>
     </HubProvider>
   )
 }

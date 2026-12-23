@@ -11,6 +11,7 @@ import { useConnection } from "@/lib/sse"
 import type { Connection } from "@/lib/types"
 import { useHub } from "@/views/now/hub-context"
 import { useSetupScene } from "@/views/setup/use-setup-scene"
+import { HubMark } from "./logos"
 
 const CONNECTION: Record<Connection, string> = {
   connecting: "Connecting…",
@@ -135,7 +136,7 @@ export function Band({ setup }: { setup: SetupPath | null }) {
         <SkyCanvas band={band} show={show} />
         <div className="wrap">
           <div className="topline">
-            <span className="mark">agent-hub</span>
+            <span className="mark"><HubMark />agent-hub</span>
             <nav aria-label="Main">
               <Link to="/now" aria-current={setup ? undefined : "page"}>Now</Link>
               <Link to="/setup" aria-current={setup ? "page" : undefined}>Setup</Link>
