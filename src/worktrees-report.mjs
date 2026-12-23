@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { paths } from './config.mjs'
@@ -14,7 +15,8 @@ import { parseWorktreePorcelain } from './workGraph.mjs'
 
 const run = promisify(execFile)
 const IDLE_MS = 7 * 24 * 60 * 60 * 1000
-const PARALLEL = 4
+/** Nearly all the time goes to du waiting for the disk. */
+const PARALLEL = Math.min(8, os.availableParallelism())
 /** Folders a build or an install makes again. */
 const REBUILT = ['node_modules', '.next', '.turbo', 'dist', 'build', 'target', '.venv', '.codegraph']
 
@@ -76,7 +78,9 @@ function rebuiltFolders(root, depth = 2) {
 }
 
 async function inspect(tree, { now, busy }) {
-  const [status, ignored, unpushed, lastCommit] = await Promise.all([
+  // Without its .git file, git would answer about a repository above it.
+  const leftover = !fs.existsSync(path.join(tree.path, '.git'))
+  const [status, ignored, unpushed, lastCommit] = leftover ? ['', '', '0', null] : await Promise.all([
     git(tree.path, 'status', '--porcelain'),
     git(tree.path, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory'),
     git(tree.path, 'rev-list', '--count', 'HEAD', '--not', '--remotes'),
@@ -84,6 +88,7 @@ async function inspect(tree, { now, busy }) {
   ])
   const holds = []
   if (busy) holds.push('a job is running in it')
+  if (leftover) holds.push('not a worktree any more, only files left behind')
   // An unanswered question counts as "it may hold work".
   if (status === null || ignored === null || unpushed === null) holds.push('git could not read it')
   if (status) holds.push(`${status.split('\n').length} uncommitted file(s)`)
