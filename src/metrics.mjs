@@ -100,6 +100,43 @@ function getOrUpdateIndex(runsDir) {
   return jobs
 }
 
+/** The fields computeMetrics() reads, plus where the job worked. Kept when history.mjs deletes the job. */
+export function summarizeJob(job) {
+  const { jobId, agent, model, mode, taskType, status, errorKind, createdAt, updatedAt, tokens, costUsd, verified, judge_verdict, revision, attempt, variant, harness, title, cwd } = job
+  const outcome = verificationOutcome(job.verification)
+  return {
+    jobId, agent, model, mode, taskType, status, errorKind, createdAt, updatedAt, tokens, costUsd, verified, judge_verdict, revision, attempt, variant, harness,
+    ...(outcome ? { checks: outcome } : {}),
+    title, cwd, branch: job.repo?.branch,
+  }
+}
+
+/** Parsed history.jsonl per path, valid while the file has not changed. */
+const historyCache = new Map()
+
+function readHistory(file) {
+  let stamp
+  try {
+    const { ino, size, mtimeMs } = fs.statSync(file)
+    stamp = `${ino}:${size}:${mtimeMs}`
+  } catch {
+    return []
+  }
+  const known = historyCache.get(file)
+  if (known?.stamp === stamp) return known.jobs
+  const jobs = []
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue
+    try {
+      jobs.push(JSON.parse(line))
+    } catch {
+      // skip a damaged line
+    }
+  }
+  historyCache.set(file, { stamp, jobs })
+  return jobs
+}
+
 function round2(value) {
   return Math.round(value * 100) / 100
 }
@@ -150,8 +187,11 @@ function nearestRankPercentile(sorted, p) {
  * @returns {{generatedAt: string, groupBy: string[], rows: import('./schemas.mjs').MetricsRow[]}}
  */
 export function computeMetrics({ env = process.env, groupBy = DEFAULT_GROUP_BY } = {}) {
-  const { runsDir } = paths(env)
-  const jobs = getOrUpdateIndex(runsDir)
+  const { runsDir, historyFile } = paths(env)
+  // By id: a job can be in both places if a purge stopped half way.
+  const byId = new Map()
+  for (const job of [...readHistory(historyFile), ...getOrUpdateIndex(runsDir)]) byId.set(job.jobId ?? byId.size, job)
+  const jobs = byId.values()
 
   // Filter for terminal jobs and drop operational errorKinds
   const included = []
@@ -234,7 +274,7 @@ export function computeMetrics({ env = process.env, groupBy = DEFAULT_GROUP_BY }
         }
       }
 
-      const outcome = verificationOutcome(job.verification)
+      const outcome = job.checks ?? verificationOutcome(job.verification)
       if (outcome) checks[outcome]++
 
       if (typeof job.judge_verdict === 'string' && job.judge_verdict.length > 0) {

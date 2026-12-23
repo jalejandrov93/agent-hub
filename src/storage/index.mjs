@@ -3,6 +3,8 @@ export {
   upsertJob,
   getJob,
   listJobIds,
+  listOpenWork,
+  deleteJobRows,
   upsertLease,
   deleteLease,
   getLease,

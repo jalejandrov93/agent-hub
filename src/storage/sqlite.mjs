@@ -1325,6 +1325,36 @@ export function listJobIds(ctx) {
 }
 
 /**
+ * Jobs, sessions and workflows that unfinished work still points at.
+ * @param {{ db: import('better-sqlite3').Database | null, backend: 'sqlite' | 'json', stateHome?: string }} ctx
+ * @returns {{ jobs: Set<string>, sessions: Set<string>, workflows: Set<string> }}
+ */
+export function listOpenWork(ctx) {
+  // The JSON fallback cannot answer this, and guessing would delete work.
+  if (ctx?.backend !== 'sqlite') throw new Error('history needs the SQLite store, which is unavailable')
+  const open = { jobs: new Set(), sessions: new Set(), workflows: new Set() }
+  for (const row of ctx.db.prepare("SELECT head_job_id, in_flight_job_id, session_id FROM assignments WHERE status <> 'closed'").all()) {
+    for (const id of [row.head_job_id, row.in_flight_job_id]) if (id) open.jobs.add(id)
+    if (row.session_id) open.sessions.add(row.session_id)
+  }
+  for (const row of ctx.db.prepare("SELECT id FROM workflows WHERE status NOT IN ('succeeded', 'failed', 'canceled')").all()) open.workflows.add(row.id)
+  return open
+}
+
+/**
+ * Delete every row that belongs to one job.
+ * @param {{ db: import('better-sqlite3').Database | null, backend: 'sqlite' | 'json', stateHome?: string }} ctx
+ * @param {string} jobId
+ */
+export function deleteJobRows(ctx, jobId) {
+  ctx.db.transaction(() => {
+    for (const table of ['jobs', 'leases', 'harness_origins', 'dispatch_reservations']) {
+      ctx.db.prepare(`DELETE FROM ${table} WHERE job_id = ?`).run(jobId)
+    }
+  })()
+}
+
+/**
  * Insert or update a lease row.
  * @param {{ db: import('better-sqlite3').Database | null, backend: 'sqlite' | 'json', stateHome?: string }} ctx
  * @param {{ job_id: string, owner: string, expires_at: string }} row

@@ -69,8 +69,19 @@ export function appendEvent(event, { env = process.env } = {}) {
 const tails = new Map()
 const MAX_TAILS = 8
 
+function fileStamp(file) {
+  try {
+    const { ino, size, mtimeNs } = fs.statSync(file, { bigint: true })
+    return `${ino}:${size}:${mtimeNs}`
+  } catch (error) {
+    if (error.code === 'ENOENT') return 'none'
+    throw error
+  }
+}
+
 /**
- * Read the last N valid JSON lines from the event log, oldest-first.
+ * Read the last N valid JSON lines from the event log, oldest-first, going on
+ * into the day before when the current log is short (see history.mjs).
  * Malformed lines (partial writes, manual edits) are skipped, never thrown.
  *
  * The breakers ask this dozens of times for one route(), and the log grows to
@@ -78,29 +89,31 @@ const MAX_TAILS = 8
  * read again. Events are shared between calls: treat them as read-only.
  */
 export function readTail({ n = 200, env = process.env } = {}) {
-  const { eventsFile } = paths(env)
+  const { eventsFile, previousEventsFile } = paths(env)
   const key = `${n}:${eventsFile}`
-  let raw
-  let stamp
-  try {
-    const { ino, size, mtimeNs } = fs.statSync(eventsFile, { bigint: true })
-    stamp = `${ino}:${size}:${mtimeNs}`
-    const known = tails.get(key)
-    if (known?.stamp === stamp) return known.events.slice()
-    raw = fs.readFileSync(eventsFile, 'utf8')
-  } catch (error) {
-    if (error.code === 'ENOENT') return []
-    throw error
-  }
+  const files = [eventsFile, previousEventsFile]
+  const stamp = files.map(fileStamp).join('|')
+  const known = tails.get(key)
+  if (known?.stamp === stamp) return known.events.slice()
 
-  const lines = raw.split('\n')
   const events = []
-  for (let i = lines.length - 1; i >= 0 && events.length < n; i--) {
-    if (lines[i].length === 0) continue
+  for (const file of files) {
+    if (events.length >= n) break
+    let raw
     try {
-      events.push(JSON.parse(lines[i]))
-    } catch {
-      // skip malformed line
+      raw = fs.readFileSync(file, 'utf8')
+    } catch (error) {
+      if (error.code === 'ENOENT') continue
+      throw error
+    }
+    const lines = raw.split('\n')
+    for (let i = lines.length - 1; i >= 0 && events.length < n; i--) {
+      if (lines[i].length === 0) continue
+      try {
+        events.push(JSON.parse(lines[i]))
+      } catch {
+        // skip malformed line
+      }
     }
   }
   events.reverse()

@@ -511,6 +511,8 @@ export function startJob({
       return fail(recorded.reason)
     }
     writeCopy = { ...copy, base: recorded.base, writeScope: [...writeScope] }
+    // Enough to save the changes if this process dies before the job ends.
+    updateResult(job.jobId, { scratchBase: recorded.base }, env)
   }
 
   if (mode === 'write' && !scratchWriter) {
