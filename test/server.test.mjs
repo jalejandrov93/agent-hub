@@ -116,14 +116,16 @@ test('route only accepts known task types', async () => {
   }
 })
 
-test('job_reply requires jobId and message', async () => {
+test('job_reply requires jobId; a missing message is answered by the tool, not by the schema', async () => {
   const { client, close } = await connect()
   try {
     const { tools } = await client.listTools()
     const jobReply = tools.find((t) => t.name === 'job_reply')
     const required = jobReply.inputSchema.required ?? []
     assert.ok(required.includes('jobId'), 'job_reply.inputSchema should require "jobId"')
-    assert.ok(required.includes('message'), 'job_reply.inputSchema should require "message"')
+    assert.ok(!required.includes('message'))
+    const res = await client.callTool({ name: 'job_reply', arguments: { jobId: 'nope' } })
+    assert.doesNotMatch(JSON.stringify(res), /validation error/i)
   } finally {
     await close()
   }

@@ -25,3 +25,5 @@ Tests: `npm test`, `cd dashboard && npx vitest run && npx tsc -b --noEmit`, `npm
 - Kept on purpose: the `remote` block of old records, the cleanup rules for them, the cloud lane of the work graph, and the workflow engine's waiting state with its resume function, which nothing calls now.
 - Checks: server 1681 of 1683 (the 2 failures are also on `main`), dashboard 124 of 124, types, build without inline styles. Every test that disappeared is about Jules. Real run on a scratch state folder: 25 tools and none of Jules, an old running job closed, old jobs visible in the dashboard, Accounts at 1280 and 390 px.
 - Risk: item 3 (public tools removed on request; shared dispatch, reply and wait code changed).
+- Independent check: no regression for the other agents. It found stale docs and `dispatch` text, and `job_reply` rejecting a missing `message` in the schema instead of with its own error; all fixed.
+- Native review not run: the tool asks for `gentle-ai sync` first, which rewrites the user's global agent settings.

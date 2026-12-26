@@ -623,7 +623,7 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
     parentExecutionId: z.string().optional(),
     rootExecutionId: z.string().optional(),
     timeoutS: z.number().int().positive().optional(),
-    waitMode: waitModeEnum.optional().describe('none: return at create/start; attention: also return on waiting/attention; terminal: terminal status only. Defaults to the harness profile.'),
+    waitMode: waitModeEnum.optional().describe('none: return at create/start; attention and terminal: wait for a terminal status. Defaults to the harness profile.'),
     harness: harnessEnum.optional().describe('Explicit harness profile; beats AGENT_HUB_HARNESS env and the MCP client hint.'),
     profile: z.string().optional().describe(
       'agys account to run an agy job on; omit for automatic quota/load-balanced selection. Only meaningful when the routed candidate is agent "agy"; rejected otherwise.'
@@ -664,10 +664,9 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       description:
         'Route, reserve write lock, and execute a task with automatic policy recovery (retry, fallback). ' +
         'Deduplicates concurrent or recent dispatches with the same dispatchKey. ' +
-        'waitMode: "none" returns at create/start (generic default); "attention" also returns on waiting/attention ' +
-        '(AWAITING_*/PAUSED, claude-code/opencode default); "terminal" waits for a terminal status only. ' +
+        'waitMode: "none" returns at create/start without waiting (generic default); "attention" (claude-code/opencode default) ' +
+        'and "terminal" both wait for a terminal status. ' +
         'An explicit waitMode always beats the harness default; the MCP client hint only supplies that default. ' +
-        'waiting≠failure — act via job_reply, then observe again. ' +
         'An explicit mode wins over every routed chain step\'s own mode (reported as modeOverride: {requested, stepMode} when they differ); ' +
         'omit mode to let each chain step\'s declared mode apply (default read). ' +
         'Prefer this over delegate(): it routes, retries and falls back, and a job that starts and then fails on quota ' +
@@ -754,7 +753,7 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
         'A parent that is not yet terminal (errorKind:"not_terminal") or has no sessionId (errorKind:"no_session") is also rejected.',
       inputSchema: {
         jobId: jobIdArg,
-        message: z.string().min(1).describe('The reply/follow-up prompt text.'),
+        message: z.string().min(1).optional().describe('The reply/follow-up prompt text. Always send it: a call without it fails with errorKind "invalid".'),
         mode: modeEnum.optional(),
         timeoutS: z.number().int().positive().optional(),
         title: z.string().optional(),

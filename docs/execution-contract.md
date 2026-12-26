@@ -5,23 +5,15 @@ target state for later slices); file:line refs ground what already exists.
 
 ## 1. Deadline semantics
 
-- Four independent clocks: `startup` (spawn/session-create), `execution`
-  (CLI run / remote session), `idle` (no stdout/activity), `remote-watcher`
-  (local poll budget). They never share a timer.
+- Three independent clocks: `startup` (spawn), `execution` (CLI run) and
+  `idle` (no stdout). They never share a timer.
 - Effective timeout: explicit wins (`src/timeouts.mjs` `resolveEffectiveTimeoutS`); else
   `clamp(adaptive_p95 * multiplier, min=static_default, max=capS)` where
   adaptive only ever RAISES the static default (`src/timeouts.mjs` `resolveEffectiveTimeoutS` adaptive branch,
   `src/config.mjs`; defaults `src/config.mjs`).
 - Local kill = `timeoutS + KILL_GRACE_S` (`src/jobrunner.mjs` `KILL_GRACE_S` usage,
   `src/config.mjs`); grace lets agy exit with partial output first.
-- **Local-deadline ≠ remote-failure.** A local timeout stops OUR polling and
-  records `pollingStoppedReason: local_deadline`; only the remote session's
-  own state finalizes the job (`src/cloud/runner.mjs` `pollingStoppedReason`).
-- Resume after deadline still does one final bounded poll (60s) to learn the
-  real outcome instead of failing on the clock (`src/cloud/runner.mjs` `resumeRemoteJobs`).
-- Per-attempt backoff: attempt n waits `base * {1x, 1.5x, 2x}[min(n,3)]`;
-  remote poller backs off `5s -> 60s ceiling, factor 1.5`, resets on new
-  activity (`src/cloud/poller.mjs` `BACKOFF_FACTOR`).
+- Per-attempt backoff: attempt n waits `base * {1x, 1.5x, 2x}[min(n,3)]`.
 
 ## 2. Cancellation
 
@@ -124,7 +116,7 @@ target state for later slices); file:line refs ground what already exists.
 
 - `src/harness/` maps the calling harness to a default wait contract:
   `generic` (none — return at create/start), `claude-code` / `opencode`
-  (attention — return at terminal OR waiting/attention).
+  (attention — return at terminal; no agent stops to ask today).
 - `dispatch()` accepts `waitMode` (`none`|`attention`|`terminal`); an
   explicit value always beats the profile default. Resolution priority:
   explicit > `AGENT_HUB_HARNESS` env > MCP client hint > generic.

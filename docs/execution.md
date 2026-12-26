@@ -21,8 +21,8 @@ to an explicit `{retry, resume, fallback, escalation}` policy executed by
 not a chain of `if/else`. The table covers every taxonomy category
 (`billing`/`auth` never retry and escalate to human; `quota` retries bounded
 then falls back; `crash` gets one retry then an alternate adapter), and
-`ctx.recoveryOrder` lets a remote adapter run resume/reconcile before any
-retry that could duplicate a session (escalation always stays last).
+`ctx.recoveryOrder` lets a caller resume before any retry that could
+duplicate a session (escalation always stays last).
 
 ## Execution contract
 
@@ -106,9 +106,9 @@ specific client: `generic` (`waitMode: none`), `claude-code` (`attention`), and
 
 - **Priority**: explicit `waitMode`/`harness` arg > `AGENT_HUB_HARNESS` env > MCP
   `clientInfo` handshake hint > `generic`.
-- **Wait modes**: `none` returns immediately at create/start; `attention` returns
-  on terminal status or interactive waiting (`AWAITING_*`/`PAUSED`); `terminal`
-  waits for terminal status only.
+- **Wait modes**: `none` returns immediately at create/start; `attention` and
+  `terminal` wait for a terminal status. They differ only for an agent that can
+  stop to ask in the middle of a job, and none does today.
 - **Lifecycle bridge (`src/harness/bridge.mjs`, `lifecycle.mjs`, `opencode-bridge.mjs`)**:
   - Data-driven completion notification back to the originating caller session.
   - `recordDispatchOrigin()` captures incoming session metadata into the
@@ -258,7 +258,7 @@ stays within one directory level, `**` crosses levels, a bare directory name
 matches everything below it, and `[...]` is a character class (so `src/[x].txt`
 matches `src/x.txt`). Absolute paths, `..`, empty entries and entries
 starting with `:` are rejected before any job exists, as is a `writeScope` on a
-read job or a remote agent.
+read job.
 
 The apply step is all or nothing and serialized per repository by a short lock
 (`runs/.locks/apply-*`; a stale holder is reclaimed by dead pid or after 2
