@@ -4,7 +4,7 @@ A human-driven before/after evaluation protocol and reporting kit for comparing 
 
 ## Contents
 
-- `scenarios.json` — 14 reproducible scenarios across 6 categories (`no-delegate`, `parallel-read`, `scoped-write`, `error-recovery`, `agys-fanout`, `cloud`) targeting this repository.
+- `scenarios.json` — 13 reproducible scenarios across 5 categories (`no-delegate`, `parallel-read`, `scoped-write`, `error-recovery`, `agys-fanout`) targeting this repository.
 - `../../scripts/eval-report.mjs` (`npm run eval:report`) — summarizes job records recorded under `AGENT_HUB_HOME`.
 
 ## Evaluation Protocol
@@ -15,7 +15,7 @@ A human-driven before/after evaluation protocol and reporting kit for comparing 
    - Install/load the target skill and MCP server build for each arm before running its pass.
 
 2. **Choose orchestrators and configuration variables**
-   - Run all 14 scenarios on **at least two orchestrators** (for example, Claude Code and OpenCode or Codex) so host-specific behavior is visible.
+   - Run all 13 scenarios on **at least two orchestrators** (for example, Claude Code and OpenCode or Codex) so host-specific behavior is visible.
    - Keep `AGENT_HUB_TOOLSET=core` vs the default full toolset as an explicit comparison variable when measuring orchestrator context overhead and ceremony calls.
 
 3. **Isolate each run window**
@@ -75,6 +75,5 @@ Copy this table into your evaluation notes for each orchestrator (and optionally
 | er-02-timeout-reply | error-recovery | | | | | | | | | | | |
 | af-01-parallel-read | agys-fanout | | | | | | | | | | | |
 | af-02-parallel-scoped-write | agys-fanout | | | | | | | | | | | |
-| cl-01-jules-handoff | cloud | | | | | | | | | | | |
-| **Totals / Summary** | **14 scenarios** | `/14` | `/14` | | | | | | | | | p50/p95 from `eval:report` |
+| **Totals / Summary** | **13 scenarios** | `/13` | `/13` | | | | | | | | | p50/p95 from `eval:report` |
 ```

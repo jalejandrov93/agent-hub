@@ -66,10 +66,7 @@
   .row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) auto; gap: 6px 32px; align-items: center; min-height: 62px; padding-block: 8px; border-top: 1px solid var(--rule); }
   .row b { font-weight: 600; overflow-wrap: anywhere; }
   .row > div:first-child small { display: block; color: var(--dim); font-size: 13px; }
-  .row .clip { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .two .row, .inside .row { grid-template-columns: minmax(0, 1fr) auto; }
-  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 56px; margin-top: 28px; }
-  .two h3 { margin-bottom: 6px; }
+  .inside .row { grid-template-columns: minmax(0, 1fr) auto; }
 
   .folds { margin-top: 28px; }
   > section > .head + .folds, > section > .folds:first-child { margin-top: 0; }
@@ -246,7 +243,7 @@
 @media (max-width: 860px) {
   .band[data-page="setup"] { min-height: 0; }
   .band[data-page="setup"] .sky { display: none; }
-  .pages .route, .pages .deal, .pages .two { grid-template-columns: minmax(0, 1fr); }
+  .pages .route, .pages .deal { grid-template-columns: minmax(0, 1fr); }
   .pages .tanks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pages .glass { height: 170px; }
   .pages .row { grid-template-columns: minmax(0, 1fr) auto; }

@@ -505,15 +505,11 @@ export function reconcileOrphans(env = process.env) {
   const changed = []
   for (const job of listJobs(env)) {
     if (job.status !== 'running') continue
-    // A remote job (Jules) has no local pid — it runs on the provider's own
-    // infrastructure and is tracked by the poller, not by a child of this
-    // process. Judging it by a missing/foreign pid would wrongly mark a
-    // still-progressing remote session as orphaned on every MCP restart.
-    if (job.remote) continue
     // Its hub may still be saving the result; if not, adopt.mjs finishes it.
     if (job.owner) continue
     if (job.pid && isPidAlive(job.pid)) continue
-    updateResult(job.jobId, { status: 'failed', errorKind: 'orphaned', error: 'process not found on startup reconcile' }, env)
+    const error = job.remote ? 'agent-hub no longer supports Jules, so it stopped following this session' : 'process not found on startup reconcile'
+    updateResult(job.jobId, { status: 'failed', errorKind: 'orphaned', error }, env)
     changed.push(job.jobId)
     // Orphans never reach finishJob, so without this a watcher would wait on
     // them forever. Best-effort: an event-log failure must not break startup.

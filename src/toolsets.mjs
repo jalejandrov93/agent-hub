@@ -4,8 +4,7 @@
  * Some hosts/models degrade with a large tool list. `AGENT_HUB_TOOLSET` selects
  * a subset at server-build time:
  *   - full (default when unset): every tool, unchanged behaviour.
- *   - core: the routing/job essentials plus Jules delegation and learning
- *     proposals, for hosts without tool search or smaller orchestrator models.
+ *   - core: the routing/job essentials plus learning proposals, for hosts without tool search or smaller orchestrator models.
  *
  * Any other value falls back to full and logs one warning line.
  */
@@ -22,7 +21,6 @@ export const TOOLSETS = Object.freeze({
     'job_result',
     'job_cancel',
     'job_reply',
-    'jules_delegate',
     'learning_propose',
   ]),
 })

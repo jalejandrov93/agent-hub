@@ -17,7 +17,7 @@
 | `AGENT_HUB_MCP_TASKS` | `off` (or `0`/`false`) turns off the MCP tasks extension for `delegate`/`dispatch`: it is no longer advertised and a tasks client gets plain results. Default on. See [Job notifications over MCP](../execution.md#job-notifications-over-mcp). |
 | `AGENT_HUB_REROUTE` | `off` (or `0`/`false`) stops an MCP `dispatch` from continuing on the next fallback when a started job fails on quota. Default on. |
 | `AGENT_HUB_REROUTE_MAX` | Maximum reroutes per MCP `dispatch` call (default 3). |
-| `AGENT_HUB_TOOLSET` | MCP toolset profile: `full` (default, all tools) or `core` (12 routing/job essentials plus `jules_delegate` and `learning_propose`, for hosts without tool search or smaller orchestrator models). Any other value falls back to `full` with a warning. See [Toolset profiles](tools.md#toolset-profiles). |
+| `AGENT_HUB_TOOLSET` | MCP toolset profile: `full` (default, all tools) or `core` (10 routing/job essentials plus `learning_propose`, for hosts without tool search or smaller orchestrator models). Any other value falls back to `full` with a warning. See [Toolset profiles](tools.md#toolset-profiles). |
 | `AGENT_HUB_CHANNEL` | `1` makes the server a Claude Code channel on legacy 2025-era connections: it declares `experimental['claude/channel']` and pushes one `<channel>` event when a job started by a plain `delegate`/`dispatch` call ends. Default off; Claude Code must also load the server as a channel. |
 | `AGENT_HUB_LEASE_TTL_MS` | Lease TTL in milliseconds for write-mode worktree locks (default 120,000 ms / 2 min). |
 | `AGENT_HUB_DISABLE_STARTUP_DISCOVERY` | `1` skips the background discovery pass on MCP startup. Used by tests that boot the real stdio server and must not spawn a real CLI as a side effect. |
@@ -27,11 +27,10 @@
 | `AGENT_HUB_QUOTA_REFRESH_S` | Seconds between the dashboard service's quota refreshes under `skip`, which clear exhaustion marks once quota is back (default `300`, `0` disables). |
 | `AGENT_HUB_CODEX_IGNORE_USER_CONFIG` | `1` passes `--ignore-user-config` to Codex CLI invocations to ignore user-level configuration files. |
 | `AGENT_HUB_HISTORY_PURGE` | `on` makes the dashboard service delete finished jobs older than a day, every hour, except those that may hold unsaved work (see [storage](../storage.md#one-day-of-history)). Default off; needs the scheduler. |
-| `AGENT_HUB_SCHEDULER` | `0` disables recurring Jules schedule evaluation in the dashboard service. |
+| `AGENT_HUB_SCHEDULER` | `0` turns off the periodic work of the dashboard service: quota refresh, history purge and closing abandoned jobs. |
 | `AGENT_HUB_DB_INIT_RETRIES` | Number of retry attempts when initializing the SQLite database under file-lock contention (default 10). |
 | `AGENT_HUB_POST_EDIT_CHECK` | Read by `skills/multi-agent-orchestrator/scripts/agy-run.sh`: printed as the reminder command to run after a `--write` run, so it names your project's actual type-check/lint/test command instead of a placeholder. |
 | `AGENT_HUB_LIVE` | `1` enables `npm run test:live` (one real ping per adapter, uses real quota). |
-| `JULES_API_KEY` | API key for Google Jules cloud agent delegation (used when no accounts are configured in `accounts.json`). |
 
 | State file (under `AGENT_HUB_HOME`) | Contents |
 |---|---|
@@ -43,9 +42,6 @@
 | `proposals.json` | Routing proposals (`pending`/`accepted`/`rejected`/`superseded`) with their evidence |
 | `learnings.json` | Curated agent/model/taskType learnings (`pending`/`approved`/`rejected`) |
 | `agys-mode.json` | Persisted agys mode configuration (`{ mode: 'off'\|'profile'\|'auto', profile? }`), written by the dashboard Providers view toggle |
-| `accounts.json` | Jules accounts and masked API keys (mode `0600`) |
-| `schedules.json` | Recurring Jules tasks evaluated by the dashboard service |
-| `sources-cache.json` | Cached GitHub repositories connected to Jules accounts |
 | `quota-cache.json` | Cached CodexBar quota readings (5 min TTL) |
 | `quota-exhaustion.json` | Pair exhaustion marks (per model group for agy) recorded from quota errors under `AGENT_HUB_QUOTA_ROUTING=skip` |
 | `runs/<jobId>/` | `prompt.txt`, `stdout.log`, `response.txt`, `result.json` per job |

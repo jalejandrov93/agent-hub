@@ -40,18 +40,13 @@ src/
   scratchcopy.mjs    read isolation per adapter readPolicy; hub-managed scratch copy (AGENT_HUB_READGUARD=strict)
   hook.mjs           SubagentStart/SubagentStop -> events
   dashboard.mjs      node:http dashboard: serves dashboard/dist, SSE /events, JSON API
-  accounts.mjs       Jules accounts management (0600 permissions, key masking)
   breakers.mjs       per-class circuit breaker evaluation
-  scheduler.mjs      recurring Jules schedule runner
-  schedules.mjs      recurring schedule storage and CRUD
+  scheduler.mjs      quota refresh and history purge timers of the dashboard service
   storage/
     db.mjs           database connection lifecycle & migrations
     sqlite.mjs       SQLite tables (workflows, workflow_nodes, jobs, leases, harness_origins, task_handoffs, task_context) + JSON fallback
     index.mjs        storage facade (getDb, upsertJob, upsertHandoff, etc.)
   adapters/{base,agy,opencode,copilot,codex,index}.mjs
-  cloud/
-    jules/{client,adapter,supervisor}.mjs
-    {check,credentials,gitContext,poller,remote-observation,runner,selectAccount,sources}.mjs
   harness/
     bridge.mjs       lifecycle bridge contract (supportsWake, resolveBridge)
     lifecycle.mjs    deliverCompletion() back to originating harness
@@ -78,7 +73,7 @@ src/
     profiles.mjs     normalizeProfile, selectProfile, profileStateFor (selected, fallback, exhausted, unavailable)
     agys.mjs         agys CLI multi-account profile integration (list, quota, auto/explicit selection)
   quota/{codexbar,mapping}.mjs
-  tools/{agents,jobs,insights,jules,learnings,messaging,planner}.mjs
+  tools/{agents,jobs,insights,learnings,messaging,planner}.mjs
   workflow/
     schema.mjs       NodeSchema, WorkflowSchema, DAG cycle detection
     engine.mjs       parallel wave execution, claims, transitions, artifact/verify/judge/handoff lifecycle
@@ -105,7 +100,6 @@ Runtime state (never committed) lives in `AGENT_HUB_HOME`, default
 with tables `workflows`, `workflow_nodes`, `jobs`, `leases`, `harness_origins`,
 `task_handoffs`, `task_context`), `preflight-cache.json`, `discovery.json`,
 `overrides.json`, `proposals.json`, `learnings.json`, `agys-mode.json`,
-`accounts.json` (mode `0600`), `schedules.json`, `sources-cache.json`,
 `quota-cache.json`, `runs/<jobId>/` (`prompt.txt`, `stdout.log`,
 `response.txt`, `result.json`), `runs/<workflowId>/<stepId>/artifacts/`
 (with `artifacts.manifest.json`, `verification.json`, `judge.json`,

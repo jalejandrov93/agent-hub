@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { createJob } from '../src/jobstore.mjs'
-import { NO_KEY_MESSAGE } from '../src/cloud/credentials.mjs'
 
 function tmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'agent-hub-tools-jobs-'))
@@ -297,304 +296,6 @@ test('job_reply reports turnDepth = parent + 1 and warns once the conversation i
   assert.equal(fifth.warning, 'conversation is 5 turns deep; consider a fresh delegate with a short summary')
 })
 
-test('job_reply for a jules parent calls client.sendMessage (default action) and spawns nothing, keeping the same jobId', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'jules task', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-1', state: 'IN_PROGRESS' } }, env)
-
-  let startJobCalls = 0
-  const startJobFn = () => {
-    startJobCalls++
-    return { job: { jobId: 'should-not-happen', status: 'running', errorKind: null } }
-  }
-  let sendMessageArgs = null
-  const client = {
-    sendMessage: async (args) => {
-      sendMessageArgs = args
-      return {}
-    },
-    approvePlan: async () => {
-      throw new Error('must not be called')
-    },
-  }
-
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'please also add a changelog entry', startJobFn, client, env })
-
-  assert.equal(startJobCalls, 0, 'a jules reply must never spawn a new local job')
-  assert.equal(sendMessageArgs.sessionId, 'sess-1')
-  assert.equal(sendMessageArgs.prompt, 'please also add a changelog entry')
-  assert.equal(sendMessageArgs.apiKey, 'key-env')
-  assert.equal(result.jobId, parent.jobId)
-  assert.equal(result.status, 'running')
-  assert.equal(result.errorKind, null)
-})
-
-// The real failure: keys now live in accounts.json and there is no
-// JULES_API_KEY in the environment, but julesReply read env only and sent the
-// request unkeyed — "Jules API responded 401 on /sessions/<id>:sendMessage".
-test('job_reply on a jules job uses the key of the account that started it, with no JULES_API_KEY in env', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home }
-  const { createAccount } = await import('../src/accounts.mjs?t=' + Date.now())
-  const account = createAccount({ label: 'a', apiKey: 'key-aaa' }, env)
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', accountId: account.id, sessionId: 'sess-acct' } }, env)
-
-  let sendMessageArgs = null
-  const client = {
-    sendMessage: async (args) => {
-      sendMessageArgs = args
-      return {}
-    },
-  }
-
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'keep going', client, env })
-
-  assert.equal(sendMessageArgs.apiKey, 'key-aaa')
-  assert.equal(sendMessageArgs.sessionId, 'sess-acct')
-  assert.equal(result.errorKind, null)
-})
-
-test('job_reply on a jules job with no key anywhere returns auth and never calls the client', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-nokey' } }, env)
-
-  let called = false
-  const client = {
-    sendMessage: async () => {
-      called = true
-    },
-    approvePlan: async () => {
-      called = true
-    },
-  }
-
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go', client, env })
-
-  assert.equal(result.status, 'failed')
-  assert.equal(result.errorKind, 'auth')
-  assert.equal(result.error, NO_KEY_MESSAGE)
-  assert.equal(called, false, 'never send a request without a key')
-})
-
-test('job_reply for a jules parent defaults to approve_plan when remote.state is AWAITING_PLAN_APPROVAL and no message is given', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-2', state: 'AWAITING_PLAN_APPROVAL' } }, env)
-
-  let approveCalled = false
-  const client = {
-    sendMessage: async () => {
-      throw new Error('must not be called')
-    },
-    approvePlan: async (args) => {
-      approveCalled = true
-      assert.equal(args.sessionId, 'sess-2')
-    },
-  }
-
-  const result = await jobReplyTool({ jobId: parent.jobId, client, env })
-  assert.equal(approveCalled, true)
-  assert.equal(result.errorKind, null)
-})
-
-test('job_reply for a jules parent honors an explicit action override', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-3', state: 'AWAITING_PLAN_APPROVAL' } }, env)
-
-  let approveCalled = false
-  let sendCalled = false
-  const client = {
-    sendMessage: async () => {
-      sendCalled = true
-    },
-    approvePlan: async () => {
-      approveCalled = true
-    },
-  }
-
-  // Even though remote.state is AWAITING_PLAN_APPROVAL, an explicit action wins.
-  await jobReplyTool({ jobId: parent.jobId, message: 'hold on, one more thing', action: 'message', client, env })
-  assert.equal(sendCalled, true)
-  assert.equal(approveCalled, false)
-})
-
-test('job_reply accepts a RUNNING jules parent (not just a terminal one) — that is exactly when a reply is useful', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-4' } }, env)
-
-  const client = { sendMessage: async () => ({}), approvePlan: async () => ({}) }
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go', client, env })
-  assert.notEqual(result.errorKind, 'not_terminal')
-})
-
-test('job_reply rejects a jules parent that is neither running nor terminal (e.g. still queued)', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home }
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  // status stays 'queued'
-
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go', env })
-  assert.equal(result.status, 'failed')
-  assert.equal(result.errorKind, 'not_terminal')
-})
-
-test('job_reply rejects a jules parent with no remote.sessionId', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running' }, env) // no remote block at all
-
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go', env })
-  assert.equal(result.status, 'failed')
-  assert.equal(result.errorKind, 'no_session')
-})
-
-test('job_reply reports a jules client failure as errorKind crash (any other status), carrying the error message through', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-5' } }, env)
-
-  const client = {
-    sendMessage: async () => {
-      throw Object.assign(new Error('Jules API responded 500'), { status: 500 })
-    },
-  }
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go', client, env })
-  assert.equal(result.status, 'failed')
-  assert.equal(result.errorKind, 'crash')
-  assert.match(result.error, /500/)
-})
-
-test('job_reply maps a 429 jules client failure to errorKind quota, carrying the error message through', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-6' } }, env)
-
-  const client = {
-    sendMessage: async () => {
-      throw Object.assign(new Error('Jules API responded 429'), { status: 429 })
-    },
-  }
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go', client, env })
-  assert.equal(result.status, 'failed')
-  assert.equal(result.errorKind, 'quota')
-  assert.match(result.error, /429/)
-})
-
-test('job_reply maps a 401/403 jules client failure to errorKind auth, carrying the error message through', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent401 = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent401.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-7' } }, env)
-  const client401 = {
-    sendMessage: async () => {
-      throw Object.assign(new Error('Jules API responded 401'), { status: 401 })
-    },
-  }
-  const result401 = await jobReplyTool({ jobId: parent401.jobId, message: 'go', client: client401, env })
-  assert.equal(result401.errorKind, 'auth')
-  assert.match(result401.error, /401/)
-
-  const parent403 = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent403.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-8' } }, env)
-  const client403 = {
-    sendMessage: async () => {
-      throw Object.assign(new Error('Jules API responded 403'), { status: 403 })
-    },
-  }
-  const result403 = await jobReplyTool({ jobId: parent403.jobId, message: 'go', client: client403, env })
-  assert.equal(result403.errorKind, 'auth')
-  assert.match(result403.error, /403/)
-})
-
-test('job_reply rejects a jules "message" action with no message text, without ever calling client.sendMessage', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-9' } }, env)
-
-  let sendCalled = false
-  const client = {
-    sendMessage: async () => {
-      sendCalled = true
-    },
-  }
-
-  const missing = await jobReplyTool({ jobId: parent.jobId, client, env })
-  assert.equal(missing.status, 'failed')
-  assert.equal(missing.errorKind, 'invalid')
-  assert.match(missing.error, /message text or action:"approve_plan"/)
-
-  const blank = await jobReplyTool({ jobId: parent.jobId, message: '   ', client, env })
-  assert.equal(blank.status, 'failed')
-  assert.equal(blank.errorKind, 'invalid')
-
-  assert.equal(sendCalled, false)
-})
-
-test('job_reply still allows action:"approve_plan" with no message text at all', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now())
-  const { jobReplyTool } = await fresh(home)
-
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 'p', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-10' } }, env)
-
-  let approveCalled = false
-  const client = { approvePlan: async () => { approveCalled = true } }
-
-  const result = await jobReplyTool({ jobId: parent.jobId, action: 'approve_plan', client, env })
-  assert.equal(approveCalled, true)
-  assert.equal(result.errorKind, null)
-})
-
 test('job_result adds tail, totalLines and tailTruncated without changing the head fields', async () => {
   const home = tmpHome()
   const env = { AGENT_HUB_HOME: home }
@@ -711,25 +412,6 @@ test('job_wait returns done immediately on a terminal job', async () => {
   assert.equal(res.timedOut, false)
 })
 
-test('job_wait returns done+waiting with attention fields when the remote session waits for interaction', async () => {
-  const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home }
-  const { jobWaitTool } = await fresh(home)
-  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now() + 1)
-
-  const job = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: null, title: 't', mode: 'write', env })
-  updateResult(job.jobId, { status: 'running', remote_state: 'AWAITING_USER_FEEDBACK', remote: { provider: 'jules', sessionId: 's1', state: 'AWAITING_USER_FEEDBACK' } }, env)
-
-  const res = await jobWaitTool({ jobId: job.jobId, timeoutS: 5 })
-  assert.equal(res.status, 'running')
-  assert.equal(res.done, true)
-  assert.equal(res.waiting, true)
-  assert.equal(res.timedOut, false)
-  assert.equal(res.attentionRequired, true)
-  assert.equal(res.attentionReason, 'user_feedback')
-  assert.equal(res.recommendedAction, 'send_message')
-})
-
 test('job_wait returns timedOut when the budget elapses on a still-working job', async () => {
   const home = tmpHome()
   const env = { AGENT_HUB_HOME: home }
@@ -746,22 +428,18 @@ test('job_wait returns timedOut when the budget elapses on a still-working job',
   assert.equal(res.timedOut, true)
 })
 
-test('job_reply on a jules parent shares bookkeeping with jules_interact (split counters, no turnDepth bump)', async () => {
+test('an old Jules job still reads and waits, and cannot be continued', async () => {
   const home = tmpHome()
-  const env = { AGENT_HUB_HOME: home, JULES_API_KEY: 'key-env' }
-  const { updateResult, readResult } = await import('../src/jobstore.mjs?t=' + Date.now() + 100)
-  const { jobReplyTool } = await fresh(home)
+  const env = { AGENT_HUB_HOME: home }
+  const { updateResult } = await import('../src/jobstore.mjs?t=' + Date.now() + 101)
+  const { jobReplyTool, jobStatusTool, jobWaitTool } = await fresh(home)
+  const remote = { provider: 'jules', sessionId: 'sess-9', state: 'COMPLETED', prUrl: 'https://example.com/pr/1' }
+  const job = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: null, title: 't', mode: 'write', env })
+  updateResult(job.jobId, { status: 'succeeded', sessionId: 'sess-9', remote }, env)
 
-  const parent = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/repo', title: 't', mode: 'write', env })
-  updateResult(parent.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-9', state: 'AWAITING_USER_FEEDBACK' } }, env)
-
-  const client = { sendMessage: async () => ({}), approvePlan: async () => ({}) }
-  const result = await jobReplyTool({ jobId: parent.jobId, message: 'go on', client, env })
-  assert.equal(result.errorKind, null)
-
-  const record = readResult(parent.jobId, env)
-  assert.equal(record.remote.interventionCount, 1)
-  assert.equal(record.remote.autoReplyCount, 1)
-  assert.equal(record.remote.planApprovalCount ?? 0, 0)
-  assert.equal(record.turnDepth, 0, 'a jules reply must not consume conversation depth')
+  assert.equal((await jobStatusTool({ jobId: job.jobId })).status, 'succeeded')
+  assert.equal((await jobWaitTool({ jobId: job.jobId, timeoutS: 1 })).done, true)
+  const reply = await jobReplyTool({ jobId: job.jobId, message: 'go on', startJobFn: () => assert.fail('must not start a job') })
+  assert.equal(reply.status, 'failed')
+  assert.equal(reply.errorKind, 'unsupported')
 })

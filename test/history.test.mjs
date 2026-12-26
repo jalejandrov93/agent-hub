@@ -211,7 +211,7 @@ test('events rotate once a day and recent ones can still be read', () => {
 
 test('the dashboard service purges only when it is turned on', async () => {
   const calls = []
-  const start = (extra) => startScheduler({ env: { ...setup(), ...extra }, intervalMs: 60_000, historyMs: 5, purgeHistoryFn: async (o) => { calls.push(o.env.AGENT_HUB_HISTORY_PURGE); return { removed: 0, failed: [] } } })
+  const start = (extra) => startScheduler({ env: { ...setup(), ...extra }, historyMs: 5, purgeHistoryFn: async (o) => { calls.push(o.env.AGENT_HUB_HISTORY_PURGE); return { removed: 0, failed: [] } } })
   const running = [start({}), start({ AGENT_HUB_HISTORY_PURGE: 'off' }), start({ AGENT_HUB_HISTORY_PURGE: 'on' })]
   await new Promise((resolve) => setTimeout(resolve, 60))
   running.forEach((s) => s.stop())

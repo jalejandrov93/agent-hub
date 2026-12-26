@@ -64,10 +64,10 @@ test("resolveToolset defaults to full when unset and for 'full'", () => {
   }
 })
 
-test("'core' allows exactly the 12 core names", () => {
+test("'core' allows exactly the 11 core names", () => {
   const resolved = resolveToolset({ AGENT_HUB_TOOLSET: 'core' }, { warn: noWarning })
   assert.equal(resolved.name, 'core')
-  assert.equal(resolved.allow.size, 12)
+  assert.equal(resolved.allow.size, 11)
   assert.deepEqual([...resolved.allow].sort(), [...TOOLSETS.core].sort())
   for (const name of TOOLSETS.core) assert.equal(isToolEnabled(resolved, name), true)
   assert.equal(isToolEnabled(resolved, 'task_assign'), false)

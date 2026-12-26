@@ -80,7 +80,7 @@ Hosts that read `.agents/skills/` (or their own skills directory) take the
 same folder. `multi-agent-orchestrator` covers when delegating is worth it
 (the break-even rule), `dispatch` as the default execution path, worker
 briefs, and per-agent references (agy and multi-account `agys`, opencode,
-copilot, codex, Jules). Its `scripts/agy-run.sh` is a no-MCP fallback for
+copilot, codex). Its `scripts/agy-run.sh` is a no-MCP fallback for
 delegating directly to `agy` when the MCP server is not registered in the
 current session. The former `agy-delegate` skill was merged into it; remove
 an old `~/.claude/skills/agy-delegate` symlink if you had one.

@@ -354,7 +354,7 @@ describe('task_assign', () => {
       assert.equal(res.status, 'failed')
       assert.equal(res.errorKind, 'unsupported_agent')
       assert.equal(res.assignmentId, null)
-      assert.match(res.error, /jules_interact/)
+      assert.match(res.error, /task_assign supports/)
     }
     assert.equal(calls.length, 0)
     assert.deepEqual([...ASSIGNABLE_AGENTS].sort(), ['agy', 'codex', 'gentle-shell', 'opencode'])

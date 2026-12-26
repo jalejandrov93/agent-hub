@@ -4,13 +4,12 @@ import { modelGroupFor } from './providers/profiles.mjs'
 import { policyFor } from './policy/registry.mjs'
 import { executeWithPolicy } from './policy/executor.mjs'
 import { startJob } from './jobrunner.mjs'
-import { createJob, listJobs, readResult } from './jobstore.mjs'
+import { listJobs, readResult } from './jobstore.mjs'
 import { runPreflight, circuitBreakerOpen } from './preflight.mjs'
 import { acquireWriteLock, releaseWriteLock, adoptWriteLock } from './worktree.mjs'
 import { resolveEffectiveTimeoutS } from './timeouts.mjs'
 import { ADAPTIVE_TIMEOUT } from './config.mjs'
 import { classifyError } from './policy/taxonomy.mjs'
-import { adapterFor as defaultAdapterFor } from './adapters/index.mjs'
 import { normalizeVerifyCheck } from './verify.mjs'
 import { assertWriteScope } from './scratchwrite.mjs'
 import { cancelJob as defaultCancelJob } from './jobrunner.mjs'
@@ -41,26 +40,20 @@ export function waitingReasonForState(state) {
 /**
  * Creates an execution handle for a dispatched job.
  *
- * Local jobs: abort() calls cancelJob and confirms the terminal record.
- * Remote jobs: abort() only stops the local wait — the remote session
- * keeps running (REMOTE NO-GUARANTEE, see docs/execution-contract.md §2).
+ * abort() calls cancelJob and confirms the terminal record.
  */
-export function createExecutionHandle({ job, sessionId = null, env = process.env, cancelJobFn = defaultCancelJob, isRemote = false } = {}) {
+export function createExecutionHandle({ job, sessionId = null, env = process.env, cancelJobFn = defaultCancelJob } = {}) {
   const jobId = job?.jobId ?? null
-  const resolvedSessionId = sessionId ?? job?.sessionId ?? job?.remote?.sessionId ?? null
+  const resolvedSessionId = sessionId ?? job?.sessionId ?? null
   const handle = {
     jobId,
     sessionId: resolvedSessionId,
     profile: job?.profile ?? null,
     job,
-    remote: isRemote,
     _aborted: false,
     async abort() {
       if (handle._aborted) return { alreadyAborted: true, jobId }
       handle._aborted = true
-      if (isRemote || job?.remote) {
-        return { stoppedWaiting: true, remoteContinuing: true, jobId }
-      }
       try {
         const record = await cancelJobFn(jobId, { env })
         return { canceled: true, jobId, status: record?.status ?? 'canceled' }
@@ -207,116 +200,6 @@ export function computeDispatchKey({ task, cwd, taskType, workflowStep, workflow
   // jobs. Sorted so the scope order never matters; omitted keeps the legacy hash.
   if (Array.isArray(writeScope) && writeScope.length > 0) hash.update(`\0writeScope:${[...writeScope].sort().join('\0')}`)
   return hash.digest('hex')
-}
-
-/**
- * Computes remote intent fingerprint for Jules reconcilation:
- * sha256(source + branch + taskHash + title + 10min window bucket)
- */
-export function fingerprintRemoteIntent({
-  source,
-  branch,
-  startingBranch,
-  task,
-  title,
-  now = Date.now(),
-  windowMs = DISPATCH_WINDOW_MS,
-} = {}) {
-  const resolvedBranch = branch ?? startingBranch ?? null
-  const taskHash = crypto.createHash('sha256').update(String(task ?? '')).digest('hex')
-  const timeBucket = Math.floor(now / windowMs)
-  const hash = crypto
-    .createHash('sha256')
-    .update(`${source ?? ''}:${resolvedBranch ?? ''}:${taskHash}:${title ?? ''}:${timeBucket}`)
-    .digest('hex')
-
-  return {
-    source: source ?? null,
-    branch: resolvedBranch,
-    taskHash,
-    title: title ?? null,
-    timeBucket,
-    windowMs,
-    hash,
-  }
-}
-
-/**
- * Finds a matching recent Jules session in listSessions to avoid duplicate session creation.
- */
-export async function findMatchingSession({
-  fingerprint,
-  source,
-  branch,
-  startingBranch,
-  task,
-  title,
-  sessions,
-  client,
-  apiKey,
-  env = process.env,
-  listJobsFn = listJobs,
-  now = Date.now(),
-  windowMs = DISPATCH_WINDOW_MS,
-} = {}) {
-  const fp = fingerprint ?? fingerprintRemoteIntent({ source, branch, startingBranch, task, title, now, windowMs })
-
-  let sessionList = sessions
-  if (!sessionList && client?.listSessions) {
-    try {
-      const resp = await client.listSessions({ apiKey })
-      sessionList = Array.isArray(resp?.sessions) ? resp.sessions : Array.isArray(resp) ? resp : []
-    } catch {
-      sessionList = []
-    }
-  }
-
-  if (!Array.isArray(sessionList) || sessionList.length === 0) {
-    return null
-  }
-
-  const matchingSession = sessionList.find((s) => {
-    // 1. Time window check
-    if (s.createTime) {
-      const created = new Date(s.createTime).getTime()
-      if (Math.abs(now - created) > (fp.windowMs ?? windowMs)) return false
-    }
-
-    // 2. Source check
-    const sSource = s.sourceContext?.source ?? s.source
-    if (fp.source && sSource && sSource !== fp.source) return false
-
-    // 3. Branch check
-    const sBranch = s.sourceContext?.githubRepoContext?.startingBranch ?? s.branch
-    if (fp.branch && sBranch && sBranch !== fp.branch) return false
-
-    // 4. Title check
-    if (fp.title && s.title && s.title !== fp.title) return false
-
-    // 5. Prompt check
-    if (s.prompt && fp.taskHash) {
-      const sHash = crypto.createHash('sha256').update(String(s.prompt)).digest('hex')
-      if (sHash !== fp.taskHash) return false
-    }
-
-    return true
-  })
-
-  if (!matchingSession) {
-    return null
-  }
-
-  const rawId = matchingSession.id ?? matchingSession.sessionId ?? matchingSession.name
-  const sessionId = typeof rawId === 'string' && rawId.startsWith('sessions/') ? rawId.slice(9) : rawId
-
-  const jobs = listJobsFn(env)
-  const linkedJob = jobs.find((j) => j.remote?.sessionId === sessionId || j.sessionId === sessionId)
-
-  return {
-    session: matchingSession,
-    sessionId,
-    job: linkedJob ?? null,
-  }
 }
 
 /**
@@ -506,7 +389,6 @@ export async function dispatch({
   verify = null,
   listAgysProfilesFn = listAgysProfiles,
   isAgysAvailableFn = isAgysAvailable,
-  createJobFn = createJob,
   listJobsFn = listJobs,
   readResultFn = readResult,
   runPreflightFn = runPreflight,
@@ -514,12 +396,9 @@ export async function dispatch({
   acquireWriteLockFn = acquireWriteLock,
   releaseWriteLockFn = releaseWriteLock,
   calculateTimeoutFn = calculateDispatchTimeoutS,
-  fingerprintRemoteIntentFn = fingerprintRemoteIntent,
-  findMatchingSessionFn = findMatchingSession,
   nowFn = Date.now,
   adoptWriteLockFn = adoptWriteLock,
   classifyErrorFn = classifyError,
-  adapterForFn = defaultAdapterFor,
   cancelJobFn = defaultCancelJob,
   // MCP task/channel notifications: called once per start attempt (agent/model
   // tried, in order, including candidates that failed to start and were fallen
@@ -603,18 +482,12 @@ export async function dispatch({
   // Wraps a { job, dispatchKey, executionId, candidate } result with the
   // C1.1 execution handle (compat: old fields untouched) plus the harness
   // wait contract, then observes per waitMode (none = return immediately).
-  const withHandle = (result, candidateForRemote) => {
-    const remoteFlag = Boolean(
-      candidateForRemote?.agent === 'jules' ||
-      candidateForRemote?.remote === true ||
-      result?.job?.remote
-    )
+  const withHandle = (result) => {
     const handle = createExecutionHandle({
       job: result.job,
-      sessionId: result.sessionId ?? result.job?.sessionId ?? result.job?.remote?.sessionId ?? null,
+      sessionId: result.sessionId ?? result.job?.sessionId ?? null,
       env,
       cancelJobFn,
-      isRemote: remoteFlag,
     })
     const base = {
       ...result,
@@ -815,102 +688,12 @@ export async function dispatch({
       }
     }
 
-    // Helper to determine if a candidate is remote
-    const isRemoteCandidate = (c) => {
-      if (!c) return false
-      if (c.agent === 'jules' || c.remote === true) return true
-      if (restDeps.adapter?.remote === true) return true
-      try {
-        return Boolean(adapterForFn(c.agent)?.remote)
-      } catch {
-        return false
-      }
-    }
-
-    const isRemote = isRemoteCandidate(primaryCandidate)
-
-    let matchedSessionId = restDeps.sessionId ?? null
-
-    // 4. Remote reconciliation for Jules / remote candidates
-    if (primaryCandidate.agent === 'jules' || isRemote) {
-      const fingerprint = fingerprintRemoteIntentFn({
-        source: restDeps.source,
-        branch: restDeps.startingBranch ?? restDeps.branch,
-        task,
-        title: restDeps.title,
-        now: nowFn(),
-      })
-
-      const matched = await findMatchingSessionFn({
-        fingerprint,
-        source: restDeps.source,
-        branch: restDeps.startingBranch ?? restDeps.branch,
-        task,
-        title: restDeps.title,
-        now: nowFn(),
-        env,
-        listJobsFn,
-        client: restDeps.client,
-        apiKey: restDeps.apiKey,
-        sessions: restDeps.sessions,
-      })
-
-      if (matched?.sessionId) {
-        matchedSessionId = matched.sessionId
-      } else if (matched?.session) {
-        const rawId = matched.session.id ?? matched.session.sessionId ?? matched.session.name
-        matchedSessionId = typeof rawId === 'string' && rawId.startsWith('sessions/') ? rawId.slice(9) : rawId
-      }
-
-      if (matched?.job) {
-        const jobSessId = matched.job.remote?.sessionId ?? matched.job.sessionId
-        if (jobSessId) matchedSessionId = jobSessId
-        if (matched.job.status !== 'failed' && matched.job.status !== 'canceled') {
-          jobProduced = true
-          recentDispatches.set(key, { job: matched.job, timestamp: nowFn() })
-          return withHandle({
-            job: matched.job,
-            dispatchKey: key,
-            executionId: matched.job.executionId ?? matched.job.execution_id ?? execId,
-            candidate: primaryCandidate,
-          }, primaryCandidate)
-        }
-      } else if (matched?.session && !matched?.job) {
-        const adoptedJob = createJobFn({
-          agent: primaryCandidate.agent,
-          model: primaryCandidate.model ?? 'default',
-          task: task ?? matched.session.prompt ?? '',
-          cwd: null,
-          title: restDeps.title ?? matched.session.title ?? '',
-          mode: 'write',
-          remote_state: matched.session.state ?? 'IN_PROGRESS',
-          sessionId: matchedSessionId,
-          dispatchKey: key,
-          executionId: execId,
-          attempt,
-          parent_execution_id: parentExecutionId,
-          root_execution_id: rootExecId,
-          env,
-          harness: harnessProfile.id,
-          waitMode: effectiveWaitMode,
-        })
-        jobProduced = true
-        recentDispatches.set(key, { job: adoptedJob, timestamp: nowFn() })
-        return withHandle({
-          job: adoptedJob,
-          dispatchKey: key,
-          executionId: execId,
-          candidate: primaryCandidate,
-        }, primaryCandidate)
-      }
-    }
-
-    const resolvedSessionId = matchedSessionId ?? restDeps.job?.remote?.sessionId ?? restDeps.job?.sessionId ?? restDeps.sessionId ?? null
+    const resolvedSessionId = restDeps.sessionId ?? restDeps.job?.sessionId ?? null
 
     // 5. Worktree reservation (honest reservation token). An explicit mode
     // decides it for every chain step; without one this keeps the historical
     // 'read' default (the chain step mode never reserved the lock here).
-    if (baseMode === 'write' && !isRemote && writeScope == null) {
+    if (baseMode === 'write' && writeScope == null) {
       const lock = acquireWriteLockFn({ cwd, jobId: execId, env })
       if (!lock.acquired) {
         const err = new Error(`Worktree locked: ${lock.reason}`)
@@ -922,10 +705,6 @@ export async function dispatch({
     }
 
     // 6. Policy resolution & recovery execution
-    const recoveryOrder = isRemote
-      ? ['resume', 'fallback', 'retry', 'escalate']
-      : ['retry', 'resume', 'fallback', 'escalate']
-
     const resolvePolicyForError = (err) => {
       if (category) {
         return policyForFn(category) || {
@@ -953,7 +732,6 @@ export async function dispatch({
     const execCtx = {
       candidate: primaryCandidate,
       fallbacks: [...fallbackCandidates],
-      recoveryOrder,
       sessionId: resolvedSessionId,
       policyFor: policyForFn,
       onResume: restDeps.onResume,
@@ -1080,7 +858,7 @@ export async function dispatch({
         const error = job?.error
         const errorKind = job?.errorKind
         reportAttempt({ jobId: job?.jobId ?? null, status: status ?? null, errorKind: errorKind ?? null, error: error ?? null })
-        const currentSessionId = job?.sessionId ?? job?.remote?.sessionId ?? startResult?.sessionId ?? activeCtx.sessionId
+        const currentSessionId = job?.sessionId ?? startResult?.sessionId ?? activeCtx.sessionId
 
         return {
           job,
@@ -1105,7 +883,7 @@ export async function dispatch({
     } catch {}
 
     const finalSessionId =
-      execResult?.sessionId ?? finalJob?.sessionId ?? finalJob?.remote?.sessionId ?? resolvedSessionId ?? null
+      execResult?.sessionId ?? finalJob?.sessionId ?? resolvedSessionId ?? null
     // dispatch-caller-mode: report when the caller's explicit mode replaced
     // the declared mode of the chain step that actually ran.
     const modeOverride = explicitMode && finalCandidate?.mode != null && finalCandidate.mode !== mode

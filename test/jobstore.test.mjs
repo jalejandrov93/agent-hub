@@ -160,20 +160,20 @@ test('reconcileOrphans marks running jobs with a dead pid as failed/orphaned', a
   assert.equal(result.errorKind, 'orphaned')
 })
 
-test('reconcileOrphans skips a remote (Jules) job — it has no local pid, so it must never be killed off on restart', async () => {
+test('reconcileOrphans closes an old Jules job left running, and keeps its session and pull request', async () => {
   const home = tmpHome()
   const { createJob, updateResult, readResult, reconcileOrphans } = await freshJobstore(home)
 
   const job = createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/tmp', title: 't' })
-  updateResult(job.jobId, {
-    status: 'running',
-    remote: { provider: 'jules', sessionId: 'sess-1' },
-    // no pid/pgid at all — a remote job never spawns a local process
-  })
+  const remote = { provider: 'jules', sessionId: 'sess-1', prUrl: 'https://example.com/pr/1' }
+  updateResult(job.jobId, { status: 'running', remote })
 
-  const changed = reconcileOrphans()
-  assert.deepEqual(changed, [])
-  assert.equal(readResult(job.jobId).status, 'running')
+  assert.deepEqual(reconcileOrphans(), [job.jobId])
+  const record = readResult(job.jobId)
+  assert.equal(record.status, 'failed')
+  assert.equal(record.errorKind, 'orphaned')
+  assert.match(record.error, /no longer supports Jules/)
+  assert.deepEqual(record.remote, remote)
 })
 
 test('reconcileOrphans leaves running jobs with a live pid untouched', async () => {

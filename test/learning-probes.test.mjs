@@ -201,7 +201,6 @@ test('learning_probe rejects non-pending, unknown, under-specified and write-mod
   assert.throws(() => run({ learningId: unscoped.id }), /missing agent, model/)
   assert.throws(() => run({ learningId: pending.id, task: undefined }), /missing task/)
   assert.throws(() => run({ learningId: pending.id, mode: 'write' }), /probes are read-only/)
-  assert.throws(() => run({ learningId: pending.id, agent: 'jules' }), /remote agent/)
   assert.equal(start.calls.length, 0)
   assert.equal(listLearnings({}, env).find((l) => l.id === pending.id).probes, undefined)
 })

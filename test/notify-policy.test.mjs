@@ -14,8 +14,6 @@ test('DEFAULT_POLICY is frozen and has all required categories', () => {
   const categories = [
     'job.finished',
     'job.failed',
-    'jules.waiting',
-    'jules.attention_required',
     'workflow.completed',
   ]
   for (const cat of categories) {
@@ -28,15 +26,13 @@ test('DEFAULT_POLICY is frozen and has all required categories', () => {
   }
   assert.deepEqual(DEFAULT_POLICY['job.finished'], { channels: ['console'], severity: 'info', dedupMs: 0 })
   assert.deepEqual(DEFAULT_POLICY['job.failed'], { channels: ['console', 'file'], severity: 'error', dedupMs: 0 })
-  assert.deepEqual(DEFAULT_POLICY['jules.waiting'], { channels: ['console', 'file'], severity: 'warn', dedupMs: 60000 })
-  assert.deepEqual(DEFAULT_POLICY['jules.attention_required'], { channels: ['console', 'file', 'webhook'], severity: 'error', dedupMs: 300000 })
   assert.deepEqual(DEFAULT_POLICY['workflow.completed'], { channels: ['console', 'file'], severity: 'info', dedupMs: 0 })
 })
 
 test('normalizePolicy merges defaults and drops junk', () => {
   const custom = {
     'job.finished': { channels: ['console', 'slack', 'carrier-pigeon'], dedupMs: NaN },
-    'jules.waiting': { dedupMs: Infinity },
+    'job.canceled': { dedupMs: Infinity },
     'job.failed': { channels: ['file'], severity: 'warn', dedupMs: 12000 },
   }
   const policy = normalizePolicy(custom)
@@ -47,10 +43,10 @@ test('normalizePolicy merges defaults and drops junk', () => {
     dedupMs: 0,
   })
 
-  assert.deepEqual(policy['jules.waiting'], {
-    channels: ['console', 'file'],
+  assert.deepEqual(policy['job.canceled'], {
+    channels: ['console'],
     severity: 'warn',
-    dedupMs: 60000,
+    dedupMs: 0,
   })
 
   assert.deepEqual(policy['job.failed'], {
@@ -60,7 +56,6 @@ test('normalizePolicy merges defaults and drops junk', () => {
   })
 
   assert.deepEqual(policy['workflow.completed'], DEFAULT_POLICY['workflow.completed'])
-  assert.deepEqual(policy['jules.attention_required'], DEFAULT_POLICY['jules.attention_required'])
 
   assert.doesNotThrow(() => normalizePolicy(null))
   assert.doesNotThrow(() => normalizePolicy(undefined))
@@ -85,26 +80,27 @@ test('decideNotification returns the documented shapes', () => {
 test('dedup suppresses a second event inside the window and allows it after', () => {
   const history = {}
   const now = 1000000
-  const category = 'jules.waiting'
+  const category = 'job.failed'
+  const policy = normalizePolicy({ [category]: { dedupMs: 60000 } })
 
-  const first = decideNotification({ category, history, now })
+  const first = decideNotification({ category, policy, history, now })
   assert.equal(first.deliver, true)
   assert.equal(first.reason, 'delivered')
   assert.deepEqual(first.channels, ['console', 'file'])
-  assert.equal(first.severity, 'warn')
+  assert.equal(first.severity, 'error')
   history[category] = now
 
-  const inside = decideNotification({ category, history, now: now + 30000 })
+  const inside = decideNotification({ category, policy, history, now: now + 30000 })
   assert.equal(inside.deliver, false)
   assert.equal(inside.reason, 'deduped')
   assert.deepEqual(inside.channels, [])
-  assert.equal(inside.severity, 'warn')
+  assert.equal(inside.severity, 'error')
 
-  const after = decideNotification({ category, history, now: now + 61000 })
+  const after = decideNotification({ category, policy, history, now: now + 61000 })
   assert.equal(after.deliver, true)
   assert.equal(after.reason, 'delivered')
   assert.deepEqual(after.channels, ['console', 'file'])
-  assert.equal(after.severity, 'warn')
+  assert.equal(after.severity, 'error')
 })
 
 test('unknown category is not delivered', () => {
@@ -164,15 +160,16 @@ test('watcher gates events through policy dedup in watchEvents', async () => {
   const delivered = []
   const handle = watchEvents({
     env,
+    policy: { 'job.failed': { dedupMs: 60000 } },
     onEvent: (e) => delivered.push(e),
   })
 
-  appendEvent({ kind: 'job.started', waiting: true, title: 'wait 1' }, { env })
-  appendEvent({ kind: 'job.started', waiting: true, title: 'wait 2' }, { env })
+  appendEvent({ kind: 'job.failed', title: 'failure 1' }, { env })
+  appendEvent({ kind: 'job.failed', title: 'failure 2' }, { env })
   await handle.poll()
 
   assert.equal(delivered.length, 1)
-  assert.equal(delivered[0].title, 'wait 1')
+  assert.equal(delivered[0].title, 'failure 1')
 
   handle.close()
 })

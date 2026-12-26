@@ -28,17 +28,9 @@ import { listLearnings, proposeLearning, decideLearning, deleteLearning } from '
 import { jobResultTool } from './tools/jobs.mjs'
 import { JobRecord } from './schemas.mjs'
 import { listMcpTools } from './index.mjs'
-import { startScheduler, runScheduleNow } from './scheduler.mjs'
 import { watchAbandonedJobs } from './adopt.mjs'
-import { createAccount, updateAccount, deleteAccount, setPolicy, listAccounts } from './accounts.mjs'
-import { refreshSources, readSourcesCache, normalizedSources } from './cloud/sources.mjs'
-import { createSchedule, updateSchedule, deleteSchedule } from './schedules.mjs'
-import { checkRemoteSession } from './cloud/check.mjs'
-import { julesAccountsTool, julesSchedulesTool, julesSessionsTool } from './tools/jules.mjs'
-import { keyForAccount } from './cloud/credentials.mjs'
+import { startScheduler } from './scheduler.mjs'
 import { stdoutPath } from './jobstore.mjs'
-import * as defaultClient from './cloud/jules/client.mjs'
-import * as defaultAdapter from './cloud/jules/adapter.mjs'
 import { agyLineView, setAgyEffort, setAgyLine } from './agy-line.mjs'
 import { agysProfilesSnapshot, setAgysMode } from './providers/agys.mjs'
 
@@ -442,7 +434,7 @@ function sendError(res, error) {
   sendJson(res, status, { error: message })
 }
 
-export function createServer({ env = process.env, commandRunner = runCommand, distDir = DEFAULT_DIST_DIR, client = defaultClient } = {}) {
+export function createServer({ env = process.env, commandRunner = runCommand, distDir = DEFAULT_DIST_DIR } = {}) {
   const sseClients = new Set()
   // job-diff-stats: short-TTL cache for live diff stats on a running write
   // job, scoped to this server instance (see GET /api/jobs/:id/diff-stats).
@@ -918,225 +910,6 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
       return
     }
 
-    if (url.pathname === '/api/accounts' && req.method === 'GET') {
-      sendJson(res, 200, julesAccountsTool({ env, client }))
-      return
-    }
-
-    if (url.pathname === '/api/accounts' && req.method === 'POST') {
-      readJsonBody(req)
-        .then((body) => sendJson(res, 201, createAccount(body, env)))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    const accountMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)$/)
-    if (accountMatch && req.method === 'PATCH') {
-      let id
-      try {
-        id = decodeURIComponent(accountMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      readJsonBody(req)
-        .then((body) => sendJson(res, 200, updateAccount(id, body, env)))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    if (accountMatch && req.method === 'DELETE') {
-      let id
-      try {
-        id = decodeURIComponent(accountMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      try {
-        sendJson(res, 200, deleteAccount(id, env))
-      } catch (error) {
-        sendError(res, domainError(error))
-      }
-      return
-    }
-
-    if (url.pathname === '/api/accounts/policy' && req.method === 'PUT') {
-      readJsonBody(req)
-        .then((body) => {
-          setPolicy(body.policy, env)
-          sendJson(res, 200, { policy: body.policy })
-        })
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    const refreshSourcesMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)\/refresh-sources$/)
-    if (refreshSourcesMatch && req.method === 'POST') {
-      let id
-      try {
-        id = decodeURIComponent(refreshSourcesMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      const { apiKey } = keyForAccount({ account: id, env })
-      refreshSources({ accountId: id, env, client, apiKey })
-        .then((result) => sendJson(res, 200, result))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    if (url.pathname === '/api/sources' && req.method === 'GET') {
-      try {
-        const accounts = listAccounts(env)
-        const cache = readSourcesCache(env)
-        const sourcesByName = new Map()
-
-        for (const account of accounts) {
-          const entry = cache[account.id]
-          const status = entry?.status ?? null
-          for (const source of normalizedSources(entry)) {
-            let merged = sourcesByName.get(source.name)
-            if (!merged) {
-              merged = {
-                name: source.name,
-                owner: source.owner,
-                repo: source.repo,
-                defaultBranch: source.defaultBranch,
-                branches: source.branches,
-                accounts: [],
-              }
-              sourcesByName.set(source.name, merged)
-            } else {
-              // A source cached richly by one account fills in what an older
-              // or thinner cache entry from another account could not.
-              if (!merged.owner && source.owner) merged.owner = source.owner
-              if (!merged.repo && source.repo) merged.repo = source.repo
-              if (!merged.defaultBranch && source.defaultBranch) merged.defaultBranch = source.defaultBranch
-              if (merged.branches.length === 0 && source.branches.length > 0) merged.branches = source.branches
-            }
-            merged.accounts.push({ accountId: account.id, status })
-          }
-        }
-
-        sendJson(res, 200, {
-          sources: Array.from(sourcesByName.values()),
-          accounts: accounts.map((account) => ({
-            accountId: account.id,
-            label: account.label,
-            status: cache[account.id]?.status ?? null,
-            fetchedAt: cache[account.id]?.fetchedAt ?? null,
-          })),
-        })
-      } catch (error) {
-        sendError(res, domainError(error))
-      }
-      return
-    }
-
-    if (url.pathname === '/api/schedules' && req.method === 'GET') {
-      sendJson(res, 200, julesSchedulesTool({ env }))
-      return
-    }
-
-    if (url.pathname === '/api/schedules' && req.method === 'POST') {
-      readJsonBody(req)
-        .then((body) => sendJson(res, 201, createSchedule(body, env)))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    const scheduleMatch = url.pathname.match(/^\/api\/schedules\/([^/]+)$/)
-    if (scheduleMatch && req.method === 'PATCH') {
-      let id
-      try {
-        id = decodeURIComponent(scheduleMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      readJsonBody(req)
-        .then((body) => sendJson(res, 200, updateSchedule(id, body, env)))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    if (scheduleMatch && req.method === 'DELETE') {
-      let id
-      try {
-        id = decodeURIComponent(scheduleMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      try {
-        sendJson(res, 200, deleteSchedule(id, env))
-      } catch (error) {
-        sendError(res, domainError(error))
-      }
-      return
-    }
-
-    const runNowMatch = url.pathname.match(/^\/api\/schedules\/([^/]+)\/run-now$/)
-    if (runNowMatch && req.method === 'POST') {
-      let id
-      try {
-        id = decodeURIComponent(runNowMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      runScheduleNow(id, { env })
-        .then((result) => sendJson(res, 200, result))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    if (url.pathname === '/api/cloud/sessions' && req.method === 'GET') {
-      // Reuse the jules_sessions tool instead of re-implementing it: it already
-      // merges every enabled account, tags each session with its accountId,
-      // maps local jobs (including legacy 'env' ones) and reports a failing
-      // account in accountErrors without failing the whole call. A copy here
-      // had drifted — it returned an empty list whenever ?account was absent.
-      const account = url.searchParams.get('account') || undefined
-      julesSessionsTool({ account, env, client })
-        .then((result) => sendJson(res, 200, result))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    const checkSessionMatch = url.pathname.match(/^\/api\/cloud\/jobs\/([^/]+)\/check$/)
-    if (checkSessionMatch && req.method === 'POST') {
-      let jobId
-      try {
-        jobId = decodeURIComponent(checkSessionMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      checkRemoteSession({ jobId, env, client })
-        .then((result) => sendJson(res, 200, result))
-        .catch((error) => sendError(res, domainError(error)))
-      return
-    }
-
-    const jobActivitiesMatch = url.pathname.match(/^\/api\/cloud\/jobs\/([^/]+)\/activities$/)
-    if (jobActivitiesMatch && req.method === 'GET') {
-      let jobId
-      try {
-        jobId = decodeURIComponent(jobActivitiesMatch[1])
-      } catch {
-        return sendJson(res, 400, { error: 'invalid URL encoding' })
-      }
-      try {
-        let text = ''
-        try {
-          text = fs.readFileSync(stdoutPath(jobId, env), 'utf8')
-        } catch {
-          // no log yet
-        }
-        const lines = text.split('\n').filter(Boolean)
-        sendJson(res, 200, { activities: lines })
-      } catch (error) {
-        sendError(res, domainError(error))
-      }
-      return
-    }
-
     const jobResultMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)\/result$/)
     if (jobResultMatch && req.method === 'GET') {
       let jobId
@@ -1270,10 +1043,9 @@ export function startDashboard({ port = 7777, env = process.env } = {}) {
 
   const server = createServer({ env })
 
-  // The dashboard is the ONLY long-lived process here (systemd --user), so
-  // recurring Jules tasks live in it: the MCP server is a per-session stdio
-  // process that dies with the Claude session. AGENT_HUB_SCHEDULER=0 disables
-  // it (tests, or a machine where another instance already owns the schedules).
+  // The dashboard is the only long-lived process here (systemd --user), so the
+  // periodic upkeep lives in it. AGENT_HUB_SCHEDULER=0 disables it (tests, or a
+  // machine where another instance already does it).
   const scheduler = env.AGENT_HUB_SCHEDULER === '0' ? null : startScheduler({ env })
   const abandoned = env.AGENT_HUB_SCHEDULER === '0' ? null : watchAbandonedJobs({ env })
   server.on('close', () => {

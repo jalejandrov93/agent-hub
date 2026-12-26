@@ -22,26 +22,6 @@ test('routeEvent maps terminal kinds', () => {
   assert.equal(routeEvent({ kind: 'workflow.completed' }), 'workflow.completed')
 })
 
-test('routeEvent detects jules waiting from the job_wait waiting signal', () => {
-  // pollingStoppedReason is what cloud/poller.mjs writes when a remote
-  // session stops for interaction; job_wait surfaces it as waiting:true.
-  assert.equal(routeEvent({ kind: 'job.started', pollingStoppedReason: 'awaiting_interaction' }), 'jules.waiting')
-  assert.equal(routeEvent({ kind: 'job.started', waiting: true }), 'jules.waiting')
-  assert.equal(routeEvent({ kind: 'job.started', state: 'AWAITING_PLAN_APPROVAL' }), 'jules.waiting')
-  assert.equal(routeEvent({ kind: 'job.started', state: 'PAUSED' }), 'jules.waiting')
-  // Nested record shape (emitters wrapping a job_wait payload).
-  assert.equal(routeEvent({ kind: 'job.started', record: { state: 'AWAITING_USER_FEEDBACK' } }), 'jules.waiting')
-})
-
-test('routeEvent detects jules attention_required first (more specific than waiting)', () => {
-  assert.equal(routeEvent({ kind: 'job.started', attentionRequired: true }), 'jules.attention_required')
-  assert.equal(
-    routeEvent({ kind: 'job.finished', attentionRequired: true, pollingStoppedReason: 'awaiting_interaction' }),
-    'jules.attention_required'
-  )
-  assert.equal(routeEvent({ record: { attentionRequired: true } }), 'jules.attention_required')
-})
-
 test('routeEvent routes job.canceled', () => {
   assert.equal(routeEvent({ kind: 'job.canceled' }), 'job.canceled')
 })

@@ -7,7 +7,6 @@ import { TASK_TYPES } from './schemas.mjs'
 import { listLearnings } from './learnings.mjs'
 import { startJob as defaultStartJob } from './jobrunner.mjs'
 import { readResult, responsePath, promptPath } from './jobstore.mjs'
-import { REMOTE_AGENTS } from './adapters/index.mjs'
 import { parseReviewOutput, REVIEW_OUTPUT_INSTRUCTION, REVIEW_SEVERITIES } from './review-output.mjs'
 
 /**
@@ -89,7 +88,6 @@ export function startLearningProbe(
     )
   }
   if (resolved.taskType != null && !TASK_TYPES.includes(resolved.taskType)) throw new Error(`unknown taskType: ${resolved.taskType}`)
-  if (REMOTE_AGENTS.has(resolved.agent)) throw new Error(`learning_probe: remote agent "${resolved.agent}" cannot be probed (read jobs run locally)`)
 
   const probeId = `probe-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`
   const base = {

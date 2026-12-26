@@ -4,26 +4,12 @@ import { sparkle } from "@/components/fx"
 import { drawTanks } from "@/components/fx/tanks"
 import { useCanvas } from "@/components/fx/use-canvas"
 import { useAlerts } from "@/lib/alerts"
-import { formatAge } from "@/lib/format"
 import { percent, span } from "@/lib/hub"
-import {
-  useAccountsQuery,
-  useCloudSessionsQuery,
-  useProvidersQuery,
-  useRunScheduleNowMutation,
-  useSchedulesQuery,
-  useSetAccountPolicyMutation,
-  useSetProvidersModeMutation,
-  useUpdateAccountMutation,
-} from "@/lib/queries"
+import { useProvidersQuery, useSetProvidersModeMutation } from "@/lib/queries"
 import { tanksOf, type Tank } from "@/lib/setup"
-import type { AccountPolicy, AgysModeInput } from "@/lib/types"
+import type { AgysModeInput } from "@/lib/types"
 import { useHub } from "@/views/now/hub-context"
-import { AccountsTab } from "@/views/cloud/accounts-tab"
-import { SchedulesTab } from "@/views/cloud/schedules-tab"
-import { SessionsTab } from "@/views/cloud/sessions-tab"
-import { SourcesTab } from "@/views/cloud/sources-tab"
-import { done, failed, Fold, Head, Meter, Page, Segments, Switch } from "./parts"
+import { failed, Head, Meter, Page, Segments } from "./parts"
 
 const MODES = [["auto", "Most quota left"], ["profile", "Always one"], ["off", "Do not switch"]] as const
 const MODE_NOTE: Record<AgysModeInput["mode"], string> = {
@@ -122,92 +108,6 @@ function Antigravity() {
   )
 }
 
-const SHARING = [["round_robin", "In turns"], ["least_used", "Least used"], ["priority", "By priority"]] as const satisfies readonly (readonly [AccountPolicy, string])[]
-const SESSIONS_SHOWN = 4
-const words = (state: string) => state.charAt(0) + state.slice(1).toLowerCase().replaceAll("_", " ")
-
-function Jules() {
-  const accounts = useAccountsQuery()
-  const share = useSetAccountPolicyMutation()
-  const update = useUpdateAccountMutation()
-  const schedules = useSchedulesQuery().data?.schedules
-  const sessions = useCloudSessionsQuery()
-  const run = useRunScheduleNowMutation()
-  const list = accounts.data?.accounts ?? []
-
-  return (
-    <section aria-labelledby="jules">
-      <Head id="jules" title="Jules, in the cloud">
-        {accounts.data ? (
-          <Segments label="How to share work" value={accounts.data.policy as AccountPolicy} options={SHARING} disabled={share.isPending} onChange={(p) => share.mutate(p, { onError: failed("Could not change how work is shared") })} />
-        ) : null}
-      </Head>
-      {accounts.isError ? <p className="note">Could not read the Jules accounts: {accounts.error.message}</p> : null}
-      {accounts.data && !list.length ? <p className="note">No Jules account yet. Add one under Keys and limits.</p> : null}
-      {list.map((a) => {
-        const name = a.label ?? a.id
-        const today = a.usage?.last24h ?? 0
-        const running = a.usage?.running ?? 0
-        return (
-          <div key={a.id} className="row">
-            <div>
-              <b>{name}</b>
-              <small>{a.lastUsedAt ? `Last used ${formatAge(a.lastUsedAt)}` : "Never used"}</small>
-            </div>
-            <Meter label="Last 24 hours" value={`${today} of ${a.dailyLimit}`} share={a.dailyLimit ? today / a.dailyLimit : 0} />
-            <Meter label="Running" value={`${running} of ${a.concurrentLimit}`} share={a.concurrentLimit ? running / a.concurrentLimit : 0} />
-            <Switch on={a.enabled} label={`Use ${name}`} disabled={update.isPending} onChange={(enabled) => update.mutate({ id: a.id, data: { enabled } }, { onError: failed(`Could not change ${name}`) })} />
-          </div>
-        )
-      })}
-      <div className="two">
-        <div>
-          <h3>Scheduled runs</h3>
-          {schedules?.length ? (
-            schedules.map((s) => (
-              <div key={s.id} className="row">
-                <div>
-                  <b>{s.label ?? s.source}</b>
-                  <small>{!s.enabled ? "Paused" : s.nextRunAt ? `Next ${new Date(s.nextRunAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : s.source}</small>
-                </div>
-                <button type="button" className="btn" disabled={run.isPending} onClick={() => run.mutate(s.id, { onSuccess: () => done(`${s.label ?? s.source} started`), onError: failed("Could not start it") })}>Run now</button>
-              </div>
-            ))
-          ) : (
-            <p className="note">None. Create one under Schedules.</p>
-          )}
-        </div>
-        <div>
-          <h3>Recent sessions</h3>
-          {sessions.isError ? (
-            <p className="note">Jules did not answer: {sessions.error.message}</p>
-          ) : !sessions.data ? (
-            <p className="note">Asking Jules.</p>
-          ) : sessions.data.sessions.length ? (
-            sessions.data.sessions.slice(0, SESSIONS_SHOWN).map((s) => (
-              <div key={s.sessionId} className="row">
-                <div>
-                  <b className="clip">{s.title ?? "Untitled session"}</b>
-                  <small>{[words(s.state ?? "unknown"), s.createTime ? formatAge(s.createTime) : ""].filter(Boolean).join(", ")}</small>
-                </div>
-                {s.prUrl || s.sessionUrl ? <a className="btn" href={(s.prUrl ?? s.sessionUrl) as string} target="_blank" rel="noreferrer">{s.prUrl ? "Pull request" : "Open"}</a> : null}
-              </div>
-            ))
-          ) : (
-            <p className="note">No sessions yet.</p>
-          )}
-        </div>
-      </div>
-      <div className="folds">
-        <Fold title="Keys and limits" note="Add, edit or delete accounts"><AccountsTab /></Fold>
-        <Fold title="Repositories" note="What each account can reach"><SourcesTab /></Fold>
-        <Fold title="Schedules" note="Create or edit runs"><SchedulesTab /></Fold>
-        <Fold title="All sessions" note={sessions.data ? `${sessions.data.sessions.length}` : null}><SessionsTab /></Fold>
-      </div>
-    </section>
-  )
-}
-
 export function AccountsView() {
   return (
     <Page>
@@ -215,7 +115,6 @@ export function AccountsView() {
         <Head id="antigravity" title="Antigravity" />
         <Antigravity />
       </section>
-      <Jules />
     </Page>
   )
 }

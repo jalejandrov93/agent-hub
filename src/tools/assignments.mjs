@@ -50,8 +50,7 @@ import {
 } from '../assignments.mjs'
 
 // Local agents whose CLI can resume a native session (see REPLYABLE_AGENTS in
-// ./jobs.mjs). Jules is replyable too, but its remote session already gives
-// multi-turn through jules_interact, so it is not assignable here.
+// ./jobs.mjs).
 export const ASSIGNABLE_AGENTS = Object.freeze(['agy', 'opencode', 'codex', 'gentle-shell'])
 
 const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'canceled'])
@@ -336,7 +335,7 @@ export async function taskAssignTool({
 }) {
   if (!ASSIGNABLE_AGENTS.includes(agent)) {
     return refusal(null, 'unsupported_agent', {
-      error: `task_assign supports ${ASSIGNABLE_AGENTS.join(', ')} (got "${agent}"); for Jules use jules_delegate and continue the session with jules_interact`,
+      error: `task_assign supports ${ASSIGNABLE_AGENTS.join(', ')} (got "${agent}")`,
     })
   }
   if (taskType != null && !TASK_TYPES.includes(taskType)) {

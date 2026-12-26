@@ -11,8 +11,6 @@ according to a declarative notification policy (`src/notify/policy.mjs`):
 | `job.finished` | `console` | `info` | 0 ms (immediate) |
 | `job.failed` | `console`, `file` | `error` | 0 ms (immediate) |
 | `job.canceled` | `console` | `warn` | 0 ms (immediate) |
-| `jules.waiting` | `console`, `file` | `warn` | 60,000 ms (1 min) |
-| `jules.attention_required` | `console`, `file`, `webhook` | `error` | 300,000 ms (5 min) |
 | `workflow.completed` | `console`, `file` | `info` | 0 ms (immediate) |
 
 Sinks (`src/notify/adapters.mjs`) dispatch to `console`, file
@@ -99,7 +97,7 @@ a click on a comet opens what it stands for.
 | Page | Route | Holds |
 |---|---|---|
 | Routing | `#/setup?task=` | Who takes each task now, who comes next and why a step is skipped, exactly as `route()` answers; switch, test prompt, reset and removal per model; the OpenCode models and their order |
-| Accounts | `#/accounts?account=` | Antigravity accounts as tanks filled to the quota left, and how the next one is chosen; Jules accounts, repositories, schedules and sessions |
+| Accounts | `#/accounts?account=` | Antigravity accounts as tanks filled to the quota left, and how the next one is chosen |
 | Approvals | `#/approvals` | Routing proposals and warnings (learnings) to answer, each with Undo; warnings in use; models no task uses |
 | Preferences | `#/preferences` | Quiet time, low-quota limit, theme and moving characters, saved in this browser; under the hood: agent commands, what was changed by hand, failure rules, time limits, tools and paths |
 

@@ -523,7 +523,7 @@ test('finishJob recovers the interrupt sessionId from the job record when the ti
   assert.equal(interrupted.interrupted, false, 'the CLI reports false when the session had already finished — still recorded honestly')
 })
 
-test('finishJob never attempts a server-side interrupt when the adapter has no interruptArgv hook, so agy/codex/copilot/jules stay unaffected', async () => {
+test('finishJob never attempts a server-side interrupt when the adapter has no interruptArgv hook, so agy/codex/copilot stay unaffected', async () => {
   const home = tmpHome()
   const { startJob, eventlog } = await freshModules(home)
   let called = false
@@ -823,36 +823,7 @@ test('an unknown agent throws before any job record is created (adapterFor now r
   assert.deepEqual(entries, [], 'no job directory should exist for an agent that was never resolved')
 })
 
-test('startJob routes a remote adapter (e.g. jules) to startRemoteJobFn, before the write-mode gate/lock and read-mode snapshot ever run', async () => {
-  const home = tmpHome()
-  const { startJob } = await freshModules(home)
-  const { primary } = makeRepoWithSecondaryWorktree()
-  const fakeAdapterForJules = { remote: true, id: 'jules-fake' }
-  let captured = null
-  const startRemoteJobFn = (args) => {
-    captured = args
-    return { job: { jobId: 'remote-job-1', status: 'queued', mode: 'write' }, done: Promise.resolve() }
-  }
-
-  const { job, done } = startJob({
-    agent: 'jules',
-    model: 'jules',
-    task: 't',
-    cwd: primary, // a PRIMARY worktree — checkWriteAllowed would reject this for a local write-mode job
-    mode: 'write',
-    adapterFor: () => fakeAdapterForJules,
-    startRemoteJobFn,
-  })
-  await done
-
-  assert.equal(job.jobId, 'remote-job-1')
-  assert.notEqual(job.errorKind, 'worktree_denied', 'the write-mode gate must never run for a remote adapter')
-  assert.equal(captured.agent, 'jules')
-  assert.equal(captured.cwd, primary)
-  assert.equal(captured.adapter, fakeAdapterForJules)
-})
-
-test('canceling a remote job never releases a write lock it never acquired (would otherwise break a concurrent local write-mode job on the same cwd)', async () => {
+test('canceling an old Jules job never releases a write lock it never acquired (would otherwise break a concurrent local write-mode job on the same cwd)', async () => {
   const home = tmpHome()
   const { secondary } = makeRepoWithSecondaryWorktree()
   const { startJob, cancelJob, jobstore } = await freshModules(home)
@@ -862,16 +833,11 @@ test('canceling a remote job never releases a write lock it never acquired (woul
   const localJob = startJob({ agent: 'fake', model: 'x', task: 't', cwd: secondary, mode: 'write', adapterFor: (a) => adapters[a] })
   assert.equal(localJob.job.status, 'running')
 
-  // A "remote" jules job sharing the same cwd — must never touch the lock.
-  const fakeAdapterForJules = { remote: true, id: 'jules-fake' }
-  const startRemoteJobFn = ({ env, cwd }) => {
-    const job = jobstore.createJob({ agent: 'jules', model: 'jules', task: 't', cwd, title: 't', mode: 'write', env })
-    jobstore.updateResult(job.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-1' } }, env)
-    return { job: jobstore.readResult(job.jobId, env), done: new Promise(() => {}) }
-  }
-  const remoteJob = startJob({ agent: 'jules', model: 'jules', task: 't', cwd: secondary, mode: 'write', adapterFor: () => fakeAdapterForJules, startRemoteJobFn })
-  await cancelJob(remoteJob.job.jobId)
-  assert.equal(jobstore.readResult(remoteJob.job.jobId).status, 'canceled')
+  // An old Jules job record sharing the same cwd — must never touch the lock.
+  const remoteJob = jobstore.createJob({ agent: 'jules', model: 'jules', task: 't', cwd: secondary, title: 't', mode: 'write' })
+  jobstore.updateResult(remoteJob.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-1' } })
+  await cancelJob(remoteJob.jobId)
+  assert.equal(jobstore.readResult(remoteJob.jobId).status, 'canceled')
 
   // A second concurrent local write-mode job to the same cwd is still rejected — the real lock is untouched.
   const second = startJob({ agent: 'fake', model: 'x', task: 't', cwd: secondary, mode: 'write', adapterFor: (a) => adapters[a] })
@@ -881,18 +847,12 @@ test('canceling a remote job never releases a write lock it never acquired (woul
   await localJob.done
 })
 
-test('canceling a remote job marks it canceled and appends job.canceled, without attempting to kill a local process group', async () => {
+test('canceling an old Jules job marks it canceled and appends job.canceled, without attempting to kill a local process group', async () => {
   const home = tmpHome()
-  const { startJob, cancelJob, jobstore, eventlog } = await freshModules(home)
-  const fakeAdapterForJules = { remote: true, id: 'jules-fake' }
-  const startRemoteJobFn = ({ env }) => {
-    const job = jobstore.createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/tmp', title: 't', mode: 'write', env })
-    jobstore.updateResult(job.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-1' } }, env)
-    return { job: jobstore.readResult(job.jobId, env), done: new Promise(() => {}) } // the remote session keeps running
-  }
+  const { cancelJob, jobstore, eventlog } = await freshModules(home)
 
-  const { job } = startJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/tmp', mode: 'write', adapterFor: () => fakeAdapterForJules, startRemoteJobFn })
-  assert.equal(job.status, 'running')
+  const job = jobstore.createJob({ agent: 'jules', model: 'jules', task: 't', cwd: '/tmp', title: 't', mode: 'write' })
+  jobstore.updateResult(job.jobId, { status: 'running', remote: { provider: 'jules', sessionId: 'sess-1' } })
 
   const canceled = await cancelJob(job.jobId)
   assert.equal(canceled.status, 'canceled')

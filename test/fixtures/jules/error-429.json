@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": 429,
-    "message": "Quota exceeded for quota metric 'Requests' and limit 'Requests per minute'",
-    "status": "RESOURCE_EXHAUSTED"
-  }
-}

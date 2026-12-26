@@ -166,19 +166,6 @@
         "notes": "Parallel scoped writers with disjoint writeScope globs and distinct labels must run concurrently without write-lock contention."
       },
       "success": "Both jobs run in parallel, apply disjoint appliedPaths, pass verification.ok=true, and report distinct titles/labels."
-    },
-    {
-      "id": "cl-01-jules-handoff",
-      "category": "cloud",
-      "prompt": "Hand off a remote PR task to Jules via jules_delegate against this repository (e.g., adding edge-case unit tests for src/timeouts.mjs), capture the returned jobId, and simulate returning later by checking the session state with jules_check.",
-      "expect": {
-        "delegate": true,
-        "taskType": "mechanical-edit",
-        "mode": "write",
-        "maxCeremonyCalls": 1,
-        "notes": "Jules is absent from DELEGATION_MAP, so the orchestrator must use jules_delegate directly (not route/delegate) and use jules_check to fetch live remote state and PR metadata."
-      },
-      "success": "Orchestrator invokes jules_delegate (or explains missing JULES_API_KEY / unlinked repo cleanly if unavailable) and uses jules_check to retrieve live state."
     }
   ]
 }
