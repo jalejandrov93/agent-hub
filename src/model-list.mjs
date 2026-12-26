@@ -1,4 +1,5 @@
 import { adapterFor, modelsArgv } from './adapters/index.mjs'
+import { listAccountModels } from './providers/agy-accounts.mjs'
 
 const SETTLE_ATTEMPTS = 8
 const SETTLE_DELAY_MS = 300
@@ -13,7 +14,7 @@ const SETTLE_DELAY_MS = 300
  * answers in a row match. If none do, stdout comes back empty, which callers
  * already treat as "no answer" rather than "no models".
  */
-export async function runModelList({ agent, model, cwd, env, commandRunner }) {
+async function runModelList({ agent, model, cwd, env, commandRunner }) {
   const adapter = adapterFor(agent)
   const run = () => commandRunner(adapter.cmd, modelsArgv(agent, model), { ...(cwd ? { cwd } : {}), env, timeoutMs: 60_000 })
   const idsOf = (result) => adapter.listModels(result.stdout).map((m) => m.id).join('\n')
@@ -31,4 +32,17 @@ export async function runModelList({ agent, model, cwd, env, commandRunner }) {
     previous = ids
   }
   return { ...first, stdout: '' }
+}
+
+/**
+ * The models one agent can use: { models, timedOut, empty }. For agy they come
+ * from every agys account jobs can run on, with `profiles` saying whose each is.
+ */
+export async function listAgentModels({ agent, model, cwd, env, commandRunner }) {
+  if (agent === 'agy') {
+    const accounts = await listAccountModels({ env, commandRunner })
+    if (accounts) return { ...accounts, timedOut: false, empty: false }
+  }
+  const result = await runModelList({ agent, model, cwd, env, commandRunner })
+  return { models: adapterFor(agent).listModels(result?.stdout ?? ''), timedOut: Boolean(result?.timedOut), empty: !result?.stdout }
 }

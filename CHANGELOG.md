@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Every task keeps its effort unless you change it in the task's path, where
   `xhigh` is now available. A retired line no longer leaves tasks without
   Antigravity.
+- With `agys`, the hub reads the models of every enabled account, not only
+  those of plain `agy`, and sends each job to an account that has its model.
 
 ### Changed
 

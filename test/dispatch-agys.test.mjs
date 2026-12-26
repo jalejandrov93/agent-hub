@@ -606,3 +606,29 @@ test('a browser requirement reaches route, agy profile resolution and startJob (
     cleanup()
   }
 })
+
+test('the memo gives way when its account does not have the fallback model', async () => {
+  const { home, env, cleanup } = makeTempHome()
+  try {
+    const profiles = { home: ['gemini-neon-low'], work: ['gemini-neon-low', 'gemini-helium-low'] }
+    fs.writeFileSync(path.join(home, 'discovery.json'), JSON.stringify({ agy: { error: null, models: [], profiles } }))
+    const started = []
+    await dispatch({
+      task: 'test-memo-account',
+      taskType: 'recon',
+      cwd: '/tmp/test-memo-account',
+      category: 'quality',
+      env,
+      startJobFn: async (args) => {
+        started.push([args.model, args.profile])
+        const failed = started.length === 1 ? { status: 'failed', errorKind: 'quota', error: 'quota reached' } : { status: 'queued' }
+        return { job: { jobId: `j-account-${started.length}`, agent: args.agent, model: args.model, ...failed }, done: Promise.resolve() }
+      },
+      resolveProfileFn: async ({ model }) => ({ profile: model === 'gemini-neon-low' ? 'home' : 'work', status: 'selected' }),
+      ...fakeRoute({ agent: 'agy', model: 'gemini-neon-low' }, [{ agent: 'agy', model: 'gemini-helium-low' }]),
+    })
+    assert.deepEqual(started, [['gemini-neon-low', 'home'], ['gemini-helium-low', 'work']])
+  } finally {
+    cleanup()
+  }
+})

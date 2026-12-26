@@ -29,6 +29,13 @@ function readAgyCatalog(env) {
   }
 }
 
+/** The agys accounts that offer a line, or null when all of them do. */
+function accountsWith(row, line) {
+  const accounts = Object.entries(row.profiles ?? {})
+  const own = accounts.filter(([, ids]) => TASK_EFFORTS.every((effort) => ids.includes(`${line}-${effort}`))).map(([name]) => name)
+  return own.length === accounts.length ? null : own
+}
+
 /** The lines agy lists that can take every task, in catalog order. */
 function linesOf(row) {
   if (!hasGoodCatalog(row)) return []
@@ -39,7 +46,7 @@ function linesOf(row) {
   }
   return [...efforts]
     .filter(([, has]) => TASK_EFFORTS.every((effort) => has.includes(effort)))
-    .map(([id, has]) => ({ id, efforts: EFFORT_SUFFIXES.filter((effort) => has.includes(effort)) }))
+    .map(([id, has]) => ({ id, efforts: EFFORT_SUFFIXES.filter((effort) => has.includes(effort)), accounts: accountsWith(row, id) }))
 }
 
 const chosenLine = (env) => {

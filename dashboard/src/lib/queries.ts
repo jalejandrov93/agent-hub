@@ -26,7 +26,7 @@ export function useRoutesQuery(enabled = true) {
 }
 
 /** What decides the routes: a change to any of these is a change to all of them. */
-const ROUTING_KEYS = [qk.routes, qk.config, qk.state]
+const ROUTING_KEYS = [qk.routes, qk.config, qk.state, qk.agyLine]
 
 export function useMetricsQuery() {
   return useQuery({ queryKey: qk.metrics, queryFn: api.getMetrics })
@@ -44,7 +44,11 @@ export function useSetProvidersModeMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: AgysModeInput) => api.setProvidersMode(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.providers }),
+    onSuccess: () => {
+      // The mode decides which accounts take jobs, so also which models there are.
+      void api.refreshDiscovery().then(() => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))), () => {})
+      return queryClient.invalidateQueries({ queryKey: qk.providers })
+    },
   })
 }
 

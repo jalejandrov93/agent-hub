@@ -503,6 +503,8 @@ export const DiscoveryEntry = z
     binPath: nullableString,
     version: nullableString,
     models: z.array(z.object({ id: z.string(), label: z.string().optional() }).passthrough()).default([]),
+    // agy only: the model ids each agys account can use (src/providers/agy-accounts.mjs).
+    profiles: z.record(z.string(), z.array(z.string())).optional(),
     checkedAt: nullableString,
     error: nullableString,
   })
@@ -1270,7 +1272,8 @@ export const ModelPolicyResponse = z.object({
 // GET /api/agy-line (src/agy-line.mjs agyLineView).
 export const AgyLineResponse = z.object({
   catalogAvailable: z.boolean(),
-  lines: z.array(z.object({ id: z.string(), efforts: z.array(z.string()) })),
+  // accounts: the agys accounts that offer the line, null when all do.
+  lines: z.array(z.object({ id: z.string(), efforts: z.array(z.string()), accounts: z.array(z.string()).nullable() })),
   chosen: z.string().nullable(),
   inUse: z.string(),
 })

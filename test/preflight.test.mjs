@@ -48,7 +48,7 @@ test('a full L2 preflight walks L0 -> L1 -> L2 and reports ready', async () => {
     ['models', { stdout: AGY_MODELS, stderr: '', code: 0 }],
   ])
 
-  const entry = await runPreflight({ agent: 'agy', model: 'gemini-3.8-flash-low', cwd: '/tmp', commandRunner: runner, level: 'L2' })
+  const entry = await runPreflight({ agent: 'agy', model: 'gemini-3.8-flash-low', cwd: '/tmp', commandRunner: runner, level: 'L2', env: { ...process.env, AGENT_HUB_AGYS: 'off' } })
 
   assert.equal(entry.status, 'ready')
   assert.equal(entry.ladderLevel, 'L2')
@@ -441,6 +441,8 @@ test('agentsStatus runs different agents in parallel, not one after another', as
       { agent: 'copilot', model: 'auto' },
     ],
     cwd: '/tmp',
+    // Asking agys for its accounts is one more call: not what this times.
+    env: { ...process.env, AGENT_HUB_AGYS: 'off' },
     commandRunner: runner,
   })
   const elapsed = Date.now() - startedAt
