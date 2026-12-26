@@ -303,6 +303,16 @@ describe("Approvals", () => {
 })
 
 describe("Preferences", () => {
+  it("keeps the characters still when asked, and remembers it", async () => {
+    await open("/preferences")
+    const move = await screen.findByRole("switch", { name: "Move the characters" })
+    expect(move.getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(move)
+    expect(move.getAttribute("aria-checked")).toBe("false")
+    expect(JSON.parse(localStorage.getItem("agent-hub:alerts") ?? "{}").lively).toBe(false)
+    fireEvent.click(move)
+  })
+
   it("saves a dragged limit and counts what it would have caught", async () => {
     Object.assign(api["/api/state"], { jobs: [job("a", 2), job("b", 12), job("c")] })
     await open("/preferences")

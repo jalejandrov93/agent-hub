@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Check, ChevronDown, CircleDashed, TriangleAlert, X } from "lucide-react"
+import { Piece } from "@/components/crew/crew"
 import { useAlerts } from "@/lib/alerts"
 import { percent, span, type Provider, type QuotaBar } from "@/lib/hub"
 import { useHub } from "./hub-context"
@@ -66,6 +67,7 @@ function ProviderRow({ provider: p, i, busy }: { provider: Provider; i: number; 
   return (
     <article className={`prov ${busy ? "using" : ""} ${p.status === "down" ? "stale" : ""}`} style={index(i)}>
       <button type="button" onClick={() => toggle(id)} aria-expanded={expanded}>
+        <Piece agent={p.id} />
         <h3>{p.name}</h3>
         {p.bars.length === 0 && p.status === "ready" ? <span className="st">Not metered</span> : null}
         <span className={`st ${tone}`}><Icon aria-hidden="true" />{text}</span>

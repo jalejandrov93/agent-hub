@@ -1,5 +1,7 @@
 /** Tasks on the left, models on the right, and a live wire from each task to whoever takes it. */
 import * as React from "react"
+import { Piece } from "@/components/crew/crew"
+import { KeyWalk } from "@/components/crew/key-walk"
 import { sparkle } from "@/components/fx"
 import { useCanvas } from "@/components/fx/use-canvas"
 import { drawWires } from "@/components/fx/wires"
@@ -81,7 +83,7 @@ function ModelDetail({ model, group }: { model: Model; group: Group }) {
   )
 }
 
-export function Switchboard({ board, task, onTask, onOff }: { board: Board; task: string | null; onTask: (id: string) => void; onOff: (model: Model, off: boolean) => void }) {
+export function Switchboard({ board, task, checking, onTask, onOff }: { board: Board; task: string | null; checking: boolean; onTask: (id: string) => void; onOff: (model: Model, off: boolean) => void }) {
   const root = React.useRef<HTMLDivElement>(null)
   const [hover, setHover] = React.useState<string | null>(null)
   const [open, setOpen] = React.useState<string | null>(null)
@@ -107,10 +109,11 @@ export function Switchboard({ board, task, onTask, onOff }: { board: Board; task
       </div>
       <div data-side="models">
         <h3>Model</h3>
+        {checking ? <KeyWalk /> : null}
         {board.groups.map((g) => (
           <div key={g.agent} className="grp">
             <p>
-              <b>{g.name}</b>
+              <b><Piece agent={g.agent} />{g.name}</b>
               {g.note}
             </p>
             {g.models.map((m) => (

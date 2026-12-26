@@ -162,6 +162,8 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
 
     if (a.mode === "scared" && a.hidden) {
       a.hidden += dt
+      a.jump = null
+      a.puffing = false
       a.perch = HIDE[a.kind][1] * unit
       a.dir = onLeft(a) ? 1 : -1
       a.x = hideAt(a, peek(a)) + Math.sin(clock * 47 + a.clock) * 0.7
@@ -218,7 +220,8 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       const before = w
       ;({ w, h } = box)
       unit = (w > WIDE ? SCALE : NARROW_SCALE) / SCALE
-      for (const a of actors) a.x = Number.isNaN(a.x) ? home(a) : (a.x * w) / before
+      // Kept on the floor: a step taken while the window was tiny grows with it.
+      for (const a of actors) a.x = Number.isNaN(a.x) ? home(a) : clamp((a.x * w) / before, 0, w)
     }
     if (box.still) settle()
     else {
@@ -236,19 +239,17 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
     g.globalAlpha = 1
 
     const spots = new Map<Throw, [number, number]>()
-    for (const b of [...flying]) {
+    for (const b of flying) {
       b.at += box.dt
       const at = b.at / b.seconds
-      if (at < 0) continue
-      if (at >= 1) {
-        flying.splice(flying.indexOf(b), 1)
-        b.end?.()
-        continue
-      }
+      if (at < 0 || at >= 1) continue
       const [x, y] = head(b.from)
       const [tx, ty] = b.to ? head(b.to) : [x, h + 30]
       spots.set(b, b.to ? [lerp(x, tx, at), lerp(y, ty, at) - arc(at) * Math.min(b.high, y - 12)] : [x, lerp(y, ty, at * at)])
     }
+    const landed = flying.filter((b) => b.at >= b.seconds)
+    flying = flying.filter((b) => b.at < b.seconds)
+    for (const b of landed) b.end?.()
     scene.flying = [...spots.values()][0] ?? null
 
     const depth = (a: Player) => (a.hidden ? 4 + HIDE[a.kind][2] : a.kind === "pixel" ? 3 : a.moving ? 2 : a.kind === "key" ? 1 : 0)

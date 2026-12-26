@@ -13,6 +13,7 @@ import type { Connection } from "@/lib/types"
 import { useHub } from "@/views/now/hub-context"
 import { useSetupScene } from "@/views/setup/use-setup-scene"
 import { HubMark } from "./logos"
+import { TabMark } from "./tab-mark"
 
 const CONNECTION: Record<Connection, string> = {
   connecting: "Connecting…",
@@ -171,6 +172,7 @@ export function Band({ setup }: { setup: SetupPath | null }) {
           </div>
           {setup ? (
             <nav aria-label="Setup" className="tabs">
+              <TabMark index={SETUP_PAGES.findIndex((p) => p.path === setup)} />
               {SETUP_PAGES.map((p) => (
                 <Link key={p.path} to={p.path} aria-current={p.path === setup ? "page" : undefined}>
                   {p.label}
