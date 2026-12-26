@@ -380,7 +380,7 @@ test('a legacy 2025-era client gets the exact historical result and the same too
     assert.equal(res.result.resultType, undefined)
     assert.equal(res.result.taskId, undefined)
     const list = await c.request('tools/list')
-    assert.equal(list.result.tools.length, 34)
+    assert.equal(list.result.tools.length, 25)
     assert.equal(list.result.tools.find((t) => t.name === 'delegate').execution, undefined)
   } finally {
     await c.close()

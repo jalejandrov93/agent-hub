@@ -67,7 +67,7 @@ test('refreshQuota clears an agys account mark once that account has quota again
 
 test('startScheduler runs the quota refresh on AGENT_HUB_QUOTA_REFRESH_S only when quota routing is skip', async () => {
   const runs = []
-  const opts = (env) => ({ env, intervalMs: 60_000, listSchedulesFn: () => [], refreshQuotaFn: async () => runs.push(env.AGENT_HUB_QUOTA_ROUTING) })
+  const opts = (env) => ({ env, refreshQuotaFn: async () => runs.push(env.AGENT_HUB_QUOTA_ROUTING) })
   const schedulers = [
     startScheduler(opts({ AGENT_HUB_QUOTA_ROUTING: 'skip', AGENT_HUB_QUOTA_REFRESH_S: '0.01' })),
     startScheduler(opts({ AGENT_HUB_QUOTA_ROUTING: 'skip', AGENT_HUB_QUOTA_REFRESH_S: '0' })),

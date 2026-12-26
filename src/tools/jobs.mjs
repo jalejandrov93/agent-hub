@@ -5,12 +5,6 @@ import { readResult, responsePath, updateResult } from '../jobstore.mjs'
 import { rerouteOverlay, rerouteChain } from '../reroute.mjs'
 import { WRITE_ALLOWLIST, TURN_DEPTH_WARNING } from '../config.mjs'
 import { TASK_TYPES } from '../schemas.mjs'
-import { keyForJob, NO_KEY_MESSAGE } from '../cloud/credentials.mjs'
-import { computeAttention } from '../cloud/check.mjs'
-import { isWaitingRemoteState } from '../cloud/poller.mjs'
-import { interactWithSession } from './jules.mjs'
-import * as defaultJulesClient from '../cloud/jules/client.mjs'
-import * as defaultJulesAdapter from '../cloud/jules/adapter.mjs'
 import { getDb, listAgentMessages, markAgentMessageDelivered } from '../storage/index.mjs'
 import { listAgysProfilesSync } from '../providers/agys.mjs'
 import { normalizeVerifyCheck } from '../verify.mjs'
@@ -202,82 +196,14 @@ const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'canceled'])
 
 // job_reply supports resuming a conversation for these agents only: agy has
 // --conversation, opencode has -s/--session, codex has `exec resume <thread_id>`,
-// gentle-shell has pi's `--fork <session>`,
-// jules has sendMessage/approvePlan against its remote session. copilot has none
-// of these.
-const REPLYABLE_AGENTS = new Set(['agy', 'opencode', 'codex', 'gentle-shell', 'jules'])
-
-/**
- * job_reply for a jules parent: unlike agy/opencode, this never spawns a new
- * local job — it talks directly to the existing remote session through the
- * shared interactWithSession() implementation (same as jules_interact: one
- * place for reply/approve_plan semantics, counters and accounting), using
- * the SAME jobId. Model A: like jules_interact, this never restarts a
- * poller — observe afterwards with jules_wait/jules_check.
- */
-async function julesReply({ jobId, parent, message, action, client, env, turnDepth, warning }) {
-  const sessionId = parent.remote?.sessionId
-  if (!sessionId) {
-    return { jobId: null, status: 'failed', parentJobId: jobId, errorKind: 'no_session', turnDepth, warning }
-  }
-
-  // No action given: approve the plan only when the session is actually
-  // waiting on one and the caller did not also send free text (a message
-  // always means "say this", regardless of the session's current state).
-  const resolvedAction = action ?? (parent.remote?.state === 'AWAITING_PLAN_APPROVAL' && !message ? 'approve_plan' : 'message')
-
-  if (resolvedAction === 'message' && (!message || String(message).trim().length === 0)) {
-    return {
-      jobId: null,
-      status: 'failed',
-      parentJobId: jobId,
-      errorKind: 'invalid',
-      error: 'job_reply on a jules job needs either message text or action:"approve_plan"',
-      turnDepth,
-      warning,
-    }
-  }
-
-  // The session belongs to the account that STARTED the job: fail fast here
-  // with 'auth' when no key exists anywhere (same NO_KEY_MESSAGE contract as
-  // before), so a missing key never reaches the shared implementation.
-  const apiKey = keyForJob(parent, { env })
-  if (!apiKey) {
-    return { jobId: null, status: 'failed', parentJobId: jobId, errorKind: 'auth', error: NO_KEY_MESSAGE, turnDepth, warning }
-  }
-
-  try {
-    await interactWithSession({
-      jobId,
-      action: resolvedAction === 'approve_plan' ? 'approve_plan' : 'reply',
-      message,
-      client,
-      env,
-    })
-  } catch (error) {
-    // Mirrors the createSession error mapping in src/cloud/runner.mjs: 429 is
-    // quota exhaustion, 401/403 is a rejected/missing key, anything else is an
-    // unclassified remote failure. The message is carried through so a caller
-    // can tell a rejected key apart from a genuine bug instead of seeing an
-    // opaque 'crash' for all three.
-    const status = error?.status
-    const errorKind = status === 429 ? 'quota' : status === 401 || status === 403 ? 'auth' : 'crash'
-    return { jobId: null, status: 'failed', parentJobId: jobId, errorKind, error: String(error?.message ?? error), turnDepth, warning }
-  }
-
-  // The reply lands on the SAME job/session — there is no new jobId to hand
-  // back, so callers keep polling job_status/job_wait on the original one.
-  return { jobId, status: parent.status, parentJobId: jobId, errorKind: null, turnDepth, warning }
-}
+// gentle-shell has pi's `--fork <session>`. copilot has none of these.
+const REPLYABLE_AGENTS = new Set(['agy', 'opencode', 'codex', 'gentle-shell'])
 
 /**
  * job_reply: start a new turn in a terminal job's conversation, using its
  * recorded sessionId. Mirrors delegate()'s shape but resumes instead of
  * starting fresh — the guided agy workflow is plan (read) -> feedback
  * (read, same session) -> "execute the approved plan" (write, same session).
- *
- * For a jules parent this instead relays `message`/`action` to the existing
- * remote session (see julesReply above) rather than spawning a new job.
  */
 export async function jobReplyTool({
   jobId,
@@ -286,9 +212,7 @@ export async function jobReplyTool({
   timeoutS,
   title,
   taskType,
-  action,
   startJobFn = defaultStartJob,
-  client = defaultJulesClient,
   env = process.env,
 }) {
   assertTaskType(taskType)
@@ -302,22 +226,11 @@ export async function jobReplyTool({
       ? `conversation is ${turnDepth} turns deep; consider a fresh delegate with a short summary`
       : null
 
-  const isJules = parent.agent === 'jules'
-  // A running Jules session is exactly when a reply is useful — it is a live
-  // remote conversation, not a finished local process — so 'running' is
-  // accepted in addition to a terminal status. Every other agent still
-  // requires the parent to have finished first.
-  const parentReady = isJules ? parent.status === 'running' || TERMINAL_STATUSES.has(parent.status) : TERMINAL_STATUSES.has(parent.status)
-  if (!parentReady) {
+  if (!TERMINAL_STATUSES.has(parent.status)) {
     return { jobId: null, status: 'failed', parentJobId: jobId, errorKind: 'not_terminal', turnDepth, warning }
   }
 
-  if (isJules) {
-    return julesReply({ jobId, parent, message, action, client, env, turnDepth, warning })
-  }
-
-  // Only a jules approve_plan may omit message text. For every other agent the
-  // reply IS the message: without this check a schema-legal job_reply({jobId})
+  // The reply IS the message: without this check a schema-legal job_reply({jobId})
   // would reach startJobFn with task: undefined and spawn the CLI with the
   // literal prompt "undefined".
   if (!message || String(message).trim().length === 0) {
@@ -423,12 +336,9 @@ export async function jobReplyTool({
   return { jobId: job.jobId, status: job.status, parentJobId: jobId, errorKind: job.errorKind ?? null, turnDepth, warning }
 }
 
-/**
- * A job_wait stop condition for one record: terminal, or a remote session
- * waiting for interaction (P0.1, see jobWaitTool below).
- */
+/** A job_wait stop condition for one record. */
 function isWaitDone(result) {
-  return TERMINAL_STATUSES.has(result.status) || (result.status === 'running' && isWaitingRemoteState(defaultJulesAdapter, result.remote?.state))
+  return TERMINAL_STATUSES.has(result.status)
 }
 
 /**
@@ -447,10 +357,7 @@ async function jobWaitManyTool({ jobIds, until = 'all', timeoutS = 30 }) {
     const satisfied = until === 'any' ? completed.length > 0 : pending.length === 0
     const timedOut = !satisfied && Date.now() >= deadline
     if (satisfied || timedOut) {
-      const jobs = results.map((r) => {
-        const waiting = r.status === 'running' && isWaitingRemoteState(defaultJulesAdapter, r.remote?.state)
-        return { ...jobStatusView(r), done: isWaitDone(r), waiting, ...(waiting ? computeAttention({ state: r.remote.state, record: r }) : {}) }
-      })
+      const jobs = results.map((r) => ({ ...jobStatusView(r), done: isWaitDone(r), waiting: false }))
       return { jobs, completed, pending, done: satisfied, timedOut }
     }
     await new Promise((r) => setTimeout(r, 300))
@@ -469,15 +376,6 @@ export async function jobWaitTool({ jobId, jobIds, until, timeoutS = 30 }) {
   while (true) {
     if (TERMINAL_STATUSES.has(result.status)) {
       return { ...jobStatusView(result), done: true, waiting: false, timedOut: false }
-    }
-    // P0.1: a remote session waiting for interaction (AWAITING_*/PAUSED) is
-    // a result, not a reason to block until timeout. Return immediately with
-    // the waiting signal + attention fields so the caller (supervisor/human)
-    // can act via jules_interact instead of burning its own timeout. This
-    // uses the same isWaitingRemoteState definition as the poller — no drift.
-    if (result.status === 'running' && isWaitingRemoteState(defaultJulesAdapter, result.remote?.state)) {
-      const attention = computeAttention({ state: result.remote.state, record: result })
-      return { ...jobStatusView(result), done: true, waiting: true, timedOut: false, ...attention }
     }
     if (Date.now() >= deadline) {
       return { ...jobStatusView(result), done: false, waiting: false, timedOut: true }

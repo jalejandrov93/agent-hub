@@ -6,8 +6,6 @@ import os from 'node:os'
 import {
   dispatch,
   computeDispatchKey,
-  fingerprintRemoteIntent,
-  findMatchingSession,
   calculateDispatchTimeoutS,
   findRecentJobByDispatchKey,
 } from '../src/dispatch.mjs'
@@ -195,64 +193,6 @@ test('c) keys distintas → jobs distintos', async () => {
   assert.notEqual(res1.job.jobId, res2.job.jobId)
   assert.equal(res1.dispatchKey, 'key-1')
   assert.equal(res2.dispatchKey, 'key-2')
-})
-
-test('d) fingerprint remoto re-adopta en vez de crear', async () => {
-  let createSessionCalls = 0
-  let startJobCalls = 0
-
-  const existingSession = {
-    id: 'sess-existing-jules-101',
-    name: 'sessions/sess-existing-jules-101',
-    title: 'PR review intent',
-    createTime: new Date(Date.now() - 120000).toISOString(),
-    sourceContext: { source: 'sources/github.com/org/repo', githubRepoContext: { startingBranch: 'main' } },
-    state: 'IN_PROGRESS',
-    prompt: 'Analyze repository architecture',
-  }
-
-  const linkedJob = {
-    jobId: 'job-jules-linked-101',
-    agent: 'jules',
-    model: 'default',
-    status: 'running',
-    remote: { sessionId: 'sess-existing-jules-101', state: 'IN_PROGRESS' },
-    createdAt: new Date(Date.now() - 120000).toISOString(),
-    dispatchKey: 'jules-key-101',
-    executionId: 'exec_original',
-  }
-
-  const mockClient = {
-    listSessions: async () => ({ sessions: [existingSession] }),
-    createSession: async () => {
-      createSessionCalls++
-      return { id: 'sess-new-202' }
-    },
-  }
-
-  const mockStartJob = async () => {
-    startJobCalls++
-    return { job: { jobId: 'job-new' } }
-  }
-
-  const res = await dispatch({
-    task: 'Analyze repository architecture',
-    taskType: 'architecture',
-    cwd: '/tmp/repo',
-    dispatchKey: 'jules-key-101',
-    source: 'sources/github.com/org/repo',
-    startingBranch: 'main',
-    title: 'PR review intent',
-    candidate: { agent: 'jules', model: 'default' },
-    client: mockClient,
-    startJobFn: mockStartJob,
-    listJobsFn: () => [linkedJob],
-  })
-
-  assert.equal(createSessionCalls, 0, 'createSession must never be called when matching session exists')
-  assert.equal(startJobCalls, 0, 'startJob must never be called when re-adopting')
-  assert.equal(res.job.jobId, 'job-jules-linked-101')
-  assert.equal(res.job.remote.sessionId, 'sess-existing-jules-101')
 })
 
 test('closes TOCTOU gap by revalidating breaker and preflight at execution time', async () => {
@@ -548,55 +488,6 @@ test('reserves write lock when mode is write and passes reservationToken to star
   assert.ok(acquireLockCalled, 'acquireWriteLock must be called to reserve lock')
   assert.equal(passedReservationToken, 'reservation-token-abc', 'startJob must receive reservationToken')
   assert.equal(res.job.jobId, 'job-write-1')
-})
-
-test('timeout simulado en candidato remoto → reconcile/resume intentado ANTES que crear nueva ejecución', async () => {
-  const callOrder = []
-  let attempts = 0
-
-  const mockStartJob = async (args) => {
-    attempts++
-    callOrder.push(`startJob:attempt-${args.attempt}:resumed-${Boolean(args.resumed)}`)
-    if (attempts === 1) {
-      return {
-        job: {
-          jobId: 'job-remote-timeout-1',
-          agent: args.agent,
-          status: 'failed',
-          errorKind: 'timeout',
-          error: 'Remote session timed out',
-          remote: { sessionId: 'sess-remote-999' },
-        },
-        done: Promise.resolve(),
-      }
-    }
-    return {
-      job: {
-        jobId: 'job-remote-resumed-2',
-        agent: args.agent,
-        status: 'queued',
-        remote: { sessionId: args.sessionId },
-      },
-      done: Promise.resolve(),
-    }
-  }
-
-  const mockOnResume = async (ctx) => {
-    callOrder.push(`onResume:sessionId-${ctx.sessionId}`)
-  }
-
-  const res = await dispatch({
-    task: 'remote architecture task',
-    cwd: '/tmp/repo',
-    candidate: { agent: 'jules', model: 'default' },
-    startJobFn: mockStartJob,
-    onResume: mockOnResume,
-  })
-
-  assert.equal(callOrder[0], 'startJob:attempt-1:resumed-false')
-  assert.equal(callOrder[1], 'onResume:sessionId-sess-remote-999')
-  assert.equal(callOrder[2], 'startJob:attempt-1:resumed-true')
-  assert.equal(res.job.jobId, 'job-remote-resumed-2')
 })
 
 test('error auth a mitad de ejecución respeta auth→no-retry aunque el caller no pasó category', async () => {

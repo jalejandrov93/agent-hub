@@ -6,8 +6,6 @@ import os from 'node:os'
 import { createJob, updateResult } from '../src/jobstore.mjs'
 import { getDb, closeDb, getWorkflowNode, upsertWorkflowNode } from '../src/storage/index.mjs'
 import { resumeWorkflowNodeFromExecution, bestEffortResumeWorkflowNode } from '../src/workflow/resume.mjs'
-import { supervise } from '../src/cloud/jules/supervisor.mjs'
-import { julesInteractTool } from '../src/tools/jules.mjs'
 import { NODE_STATUS } from '../src/workflow/state.mjs'
 
 function tmpEnv(extra = {}) {
@@ -155,70 +153,4 @@ test('C1.2 bestEffort: nunca lanza ante readResult roto', () => {
   })
   // readResult roto -> record null -> no-workflow (vía catch interno de resume)
   assert.equal(res.resumed, false)
-})
-
-// ─── 5. wiring supervise() ───
-
-test('C1.2 wiring: supervise() tras approve_plan reanuda el nodo WAITING', async () => {
-  const env = tmpEnv({ JULES_API_KEY: 'test-key' })
-  try {
-    const job = makeWaitingJob(env)
-    let checks = 0
-    const checkRemoteSessionFn = async () => {
-      checks++
-      if (checks === 1) {
-        return { state: 'AWAITING_PLAN_APPROVAL', terminal: false, sessionId: 'sess-1', attentionRequired: true }
-      }
-      return { state: 'COMPLETED', terminal: true, sessionId: 'sess-1', prUrl: 'https://pr/1', branch: 'b' }
-    }
-    const interactCalls = []
-    const interactFn = async (params) => { interactCalls.push(params); return { status: 'ok' } }
-    const result = await supervise({
-      jobId: job.jobId, env,
-      policy: { autoApprovePlan: true, autoResolveFeedback: false },
-      timeoutS: 30, intervalMs: 1,
-      checkRemoteSessionFn, interactFn,
-      sleepFn: async () => {},
-    })
-    assert.equal(result.outcome, 'terminal')
-    assert.equal(interactCalls.length, 1)
-    assert.equal(interactCalls[0].action, 'approve_plan')
-    const ctx = getDb(env)
-    assert.equal(getWorkflowNode(ctx, 'wf-c12', 'step1').status, NODE_STATUS.RUNNING)
-  } finally { closeDb(env) }
-})
-
-// ─── 6. wiring julesInteractTool() ───
-
-test('C1.2 wiring: julesInteractTool() tras reply OK reanuda el nodo WAITING', async () => {
-  const env = tmpEnv({ JULES_API_KEY: 'test-key' })
-  try {
-    const job = makeWaitingJob(env)
-    const client = {
-      sendMessage: async () => ({ ok: true }),
-      approvePlan: async () => ({ ok: true }),
-    }
-    const res = await julesInteractTool({
-      jobId: job.jobId, action: 'reply', message: 'sigue así', env, client,
-    })
-    assert.equal(res.status, 'ok')
-    const ctx = getDb(env)
-    assert.equal(getWorkflowNode(ctx, 'wf-c12', 'step1').status, NODE_STATUS.RUNNING)
-  } finally { closeDb(env) }
-})
-
-test('C1.2 wiring: julesInteractTool() con fallo remoto no toca el nodo', async () => {
-  const env = tmpEnv({ JULES_API_KEY: 'test-key' })
-  try {
-    const job = makeWaitingJob(env)
-    const client = {
-      sendMessage: async () => { throw new Error('remote down') },
-      approvePlan: async () => ({ ok: true }),
-    }
-    await assert.rejects(
-      julesInteractTool({ jobId: job.jobId, action: 'reply', message: 'hola', env, client })
-    )
-    const ctx = getDb(env)
-    assert.equal(getWorkflowNode(ctx, 'wf-c12', 'step1').status, NODE_STATUS.WAITING)
-  } finally { closeDb(env) }
 })

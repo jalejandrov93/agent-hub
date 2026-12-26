@@ -15,7 +15,6 @@ import { takeSnapshot as defaultTakeSnapshot, diffSnapshots as defaultDiffSnapsh
 import { assertOutput, appendReviewInstruction } from './review-output.mjs'
 import { assertIsolation, resolveReadIsolation, createScratchCopy as defaultCreateScratchCopy, removeScratchCopy as defaultRemoveScratchCopy } from './scratchcopy.mjs'
 import { assertWriteScope, rewriteCheckoutPaths, recordScratchBase as defaultRecordScratchBase, finalizeScratchWrite as defaultFinalizeScratchWrite } from './scratchwrite.mjs'
-import { startRemoteJob as defaultStartRemoteJob } from './cloud/runner.mjs'
 import { resolveAgyCommand, profileFromEnv, resolveAgyProfileSync as defaultResolveAgyProfileSync, recordQuotaExhaustion as defaultRecordQuotaExhaustion } from './providers/agys.mjs'
 import { modelGroupFor } from './providers/profiles.mjs'
 import { quotaRoutingMode, recordQuotaMark as defaultRecordQuotaMark } from './routing/quota-gate.mjs'
@@ -262,13 +261,6 @@ export function startJob({
   takeSnapshotFn = defaultTakeSnapshot,
   diffSnapshotsFn = defaultDiffSnapshots,
   formatViolationFn = defaultFormatViolation,
-  // Jules-only fields, forwarded untouched to startRemoteJobFn for a remote
-  // adapter; unused (and harmless) for every local agent.
-  source,
-  startingBranch,
-  requirePlanApproval,
-  automationMode,
-  startRemoteJobFn = defaultStartRemoteJob,
   // Lease TTL for this job's write lock (ms). Defaults to
   // AGENT_HUB_LEASE_TTL_MS / LEASE_TTL_MS_DEFAULT via resolveLeaseTtlMs.
   leaseTtlMs,
@@ -334,49 +326,11 @@ export function startJob({
   // just below for an unknown agent.
   const normalizedVerify = Array.isArray(verify) && verify.length > 0 ? verify.map(normalizeVerifyCheck) : null
 
-  // Resolved BEFORE anything else — including learnings/timeout/createJob —
-  // because a remote adapter (Jules) edits a branch on GitHub via its own
-  // infrastructure, never this process's cwd: the "must be a secondary
-  // worktree" write-mode gate and the read-mode snapshot must never run for
-  // it. One side effect: an unknown agent now throws here, before any job
-  // record exists (previously adapterFor ran after createJob/the write gate;
-  // no existing test pinned that ordering).
+  // Resolved before any job record exists, so an unknown agent throws here.
   const adapter = adapterFor(agent)
   const probedLearnings = Array.isArray(extraLearnings) ? extraLearnings : []
-  if (probedLearnings.length > 0 && (adapter.remote || sessionId || (turnDepth ?? 0) !== 0)) {
+  if (probedLearnings.length > 0 && (sessionId || (turnDepth ?? 0) !== 0)) {
     throw new Error('extraLearnings only applies to a root turn of a local agent')
-  }
-  if (adapter.remote && scratchWriter) {
-    throw new Error(`writeScope is not supported for remote agent "${agent}": it never runs in a local checkout`)
-  }
-  if (adapter.remote) {
-    return startRemoteJobFn({
-      agent,
-      model,
-      task,
-      cwd,
-      title,
-      source,
-      startingBranch,
-      requirePlanApproval,
-      automationMode,
-      timeoutS,
-      taskType,
-      turnDepth,
-      parentJobId,
-      env,
-      adapter,
-      resolveEffectiveTimeoutSFn,
-      selectLearningsFn,
-      augmentTaskFn,
-      dispatchKey,
-      executionId,
-      parentExecutionId,
-      rootExecutionId,
-      attempt,
-      workflow_id,
-      step_id,
-    })
   }
 
   // Only a root turn (no resumed session, depth 0) gets curated learnings
@@ -559,8 +513,7 @@ export function startJob({
   // job-project-branch: which repo/branch a job's cwd lives in, for the
   // dashboard's "Project" column. Unlike diffBase this is captured for
   // every local-cwd mode (read AND write) -- it's purely informational, not
-  // a diff baseline -- and silently stays null for a non-git cwd. A remote
-  // (Jules) job has already returned above and never reaches this line.
+  // a diff baseline -- and silently stays null for a non-git cwd.
   if (cwd) {
     const repoInfo = captureRepoInfoFn({ cwd, env })
     if (repoInfo) updateResult(job.jobId, { repo: repoInfo }, env)
@@ -784,7 +737,7 @@ function recordLongestQuiet(jobId, quiet, env) {
  * Best-effort server-side session interrupt, fired when a job finalizes as
  * timed out (E19/E13/T10 — see odd/tasks/opencode-v2-migration.md). Only
  * opencode defines `adapter.interruptArgv`; every other adapter (agy, codex,
- * copilot, jules) is entirely unaffected since this is a no-op without it.
+ * copilot) is entirely unaffected since this is a no-op without it.
  *
  * This must never throw into the caller's finalization path and must never
  * block it beyond INTERRUPT_TIMEOUT_MS — both are enforced here rather than
@@ -1286,15 +1239,8 @@ export async function cancelJob(
   }
 
   if (result.remote) {
-    // There is no Jules API to cancel a remote session: marking the record
-    // canceled above is enough — pollUntilTerminal (src/cloud/poller.mjs)
-    // reads the record on its next tick and stops itself there. The session
-    // on Jules' own infrastructure keeps running; only OUR polling/reporting
-    // of it stops. A remote job also never acquired the local write lock (its
-    // mode is 'write' but checkWriteAllowed/acquireWriteLock never ran for
-    // it — see startJob's remote branch), so releaseWriteLock must not run
-    // either: doing so would release a lock a concurrent LOCAL write-mode
-    // job on the same cwd actually holds.
+    // An old Jules job: it never held the local write lock, so releasing it
+    // could free the lock of a local job in the same folder.
     appendEvent(
       { kind: 'job.canceled', agent: result.agent, model: result.model, cwd: result.cwd, title: result.title, jobId, taskType: result.taskType ?? null, harness: result.harness ?? null, waitMode: result.waitMode ?? null },
       { env }

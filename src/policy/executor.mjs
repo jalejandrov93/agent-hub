@@ -155,7 +155,6 @@ export async function executeWithPolicy(taskFn, policy, ctx = {}) {
         err.errorKind = result.errorKind ?? result.job?.errorKind
         if (result.sessionId) err.sessionId = result.sessionId
         else if (result.job?.sessionId) err.sessionId = result.job.sessionId
-        else if (result.job?.remote?.sessionId) err.sessionId = result.job.remote.sessionId
         throw err
       }
       return result
@@ -164,7 +163,6 @@ export async function executeWithPolicy(taskFn, policy, ctx = {}) {
       if (err?.sessionId) state.sessionId = err.sessionId
       if (err?.result?.sessionId) state.sessionId = err.result.sessionId
       if (err?.result?.job?.sessionId) state.sessionId = err.result.job.sessionId
-      if (err?.result?.job?.remote?.sessionId) state.sessionId = err.result.job.remote.sessionId
 
       // Post-error policy resolution per attempt
       let activePolicy

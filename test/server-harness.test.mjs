@@ -13,13 +13,3 @@ test('dispatch expone waitMode/harness opcionales; delegate no espera', () => {
   assert.match(delegate.description, /never waits/)
 })
 
-test('job_wait y jules_wait documentan waiting≠failure e interact/supervise', () => {
-  const tools = listMcpTools()
-  const jobWait = tools.find((t) => t.name === 'job_wait')
-  assert.ok(jobWait)
-  assert.match(jobWait.description, /waiting/)
-  const julesWait = tools.find((t) => t.name === 'jules_wait')
-  assert.ok(julesWait)
-  assert.match(julesWait.description, /jules_interact never restarts observation/)
-  assert.match(julesWait.description, /jules_supervise.*lease|lease.*jules_supervise/)
-})

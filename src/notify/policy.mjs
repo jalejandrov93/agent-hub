@@ -17,16 +17,6 @@ export const DEFAULT_POLICY = Object.freeze({
     severity: 'warn',
     dedupMs: 0,
   }),
-  'jules.waiting': Object.freeze({
-    channels: Object.freeze(['console', 'file']),
-    severity: 'warn',
-    dedupMs: 60000,
-  }),
-  'jules.attention_required': Object.freeze({
-    channels: Object.freeze(['console', 'file', 'webhook']),
-    severity: 'error',
-    dedupMs: 300000,
-  }),
   'workflow.completed': Object.freeze({
     channels: Object.freeze(['console', 'file']),
     severity: 'info',

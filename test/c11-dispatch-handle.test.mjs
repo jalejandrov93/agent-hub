@@ -102,7 +102,7 @@ test('C1.1 waiting reasons por estado remoto', () => {
   assert.equal(waitingReasonForState('PAUSED'), 'external_event')
 })
 
-test('C1.1 abort(): local → cancelJob + confirmación; remoto → stop-wait', async () => {
+test('C1.1 abort(): cancelJob + confirmación', async () => {
   let canceled = []
   const cancelJobFn = async (jobId) => {
     canceled.push(jobId)
@@ -111,19 +111,8 @@ test('C1.1 abort(): local → cancelJob + confirmación; remoto → stop-wait', 
   const local = createExecutionHandle({
     job: { jobId: 'job-local', status: 'running' },
     cancelJobFn,
-    isRemote: false,
   })
   const localRes = await local.abort()
   assert.equal(localRes.canceled, true)
   assert.deepEqual(canceled, ['job-local'])
-
-  const remote = createExecutionHandle({
-    job: { jobId: 'job-remote', status: 'running', remote: { sessionId: 'sess-r' } },
-    cancelJobFn,
-    isRemote: true,
-  })
-  const remoteRes = await remote.abort()
-  assert.equal(remoteRes.stoppedWaiting, true)
-  assert.equal(remoteRes.remoteContinuing, true)
-  assert.deepEqual(canceled, ['job-local'], 'remoto nunca llama cancelJob')
 })

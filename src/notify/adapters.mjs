@@ -18,34 +18,13 @@ import { paths } from '../config.mjs'
  * - job.canceled            — event.kind === 'job.canceled'
  * - workflow.completed      — event.kind === 'workflow.completed' (hook only;
  *                             workflows don't exist yet, no emitter writes it)
- * - jules.waiting           — the poller stopped for interaction: derived from
- *                             job_wait's waiting signal, i.e. the event (or its
- *                             record) carries pollingStoppedReason ===
- *                             'awaiting_interaction' (see cloud/poller.mjs),
- *                             waiting === true, or a remote state of
- *                             AWAITING_* / PAUSED (see computeAttention in
- *                             cloud/check.mjs). Checked BEFORE kind, so a
- *                             waiting snapshot never misroutes as finished.
- * - jules.attention_required — attentionRequired === true on the event (or its
- *                             record), i.e. jules_check/job_wait's attention
- *                             fields. Checked FIRST: attention implies waiting
- *                             but is the more specific, actionable signal.
  *
  * Everything else (job.queued/started, preflight, subagent.*,
  * proposal.*, learning.*) routes to null and is ignored by every adapter.
  */
 
-/** Kinds that route by kind alone (no attention/waiting fields needed). */
+/** Kinds that route to a notification. */
 export const INTERESTING_KINDS = new Set(['job.finished', 'job.failed', 'job.canceled', 'workflow.completed'])
-
-function field(event, name) {
-  if (event?.[name] !== undefined) return event[name]
-  return event?.record?.[name]
-}
-
-function isWaitingState(state) {
-  return typeof state === 'string' && (state.startsWith('AWAITING_') || state === 'PAUSED')
-}
 
 /**
  * Map an event to its notification category, or null when no adapter cares.
@@ -54,14 +33,6 @@ function isWaitingState(state) {
 export function routeEvent(event) {
   try {
     if (!event || typeof event !== 'object') return null
-    if (field(event, 'attentionRequired') === true) return 'jules.attention_required'
-    if (
-      field(event, 'pollingStoppedReason') === 'awaiting_interaction' ||
-      field(event, 'waiting') === true ||
-      isWaitingState(field(event, 'state'))
-    ) {
-      return 'jules.waiting'
-    }
     if (typeof event.kind === 'string' && INTERESTING_KINDS.has(event.kind)) return event.kind
     return null
   } catch {

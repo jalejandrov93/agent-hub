@@ -13,7 +13,7 @@ export const POLICY_TABLE = {
   billing: { retry: false, resume: false, fallback: false, escalation: 'human' },
   auth: { retry: false, resume: false, fallback: false, escalation: 'human' },
   // Quota may clear on reset or another account: retry, then fall back
-  // (next chain candidate / next Jules account), then escalate.
+  // to the next chain candidate, then escalate.
   quota: { retry: 2, resume: false, fallback: true, escalation: 'human' },
   timeout: { retry: true, resume: true, fallback: false, escalation: 'verifier' },
   // A dropped connection (e.g. opencode replacing its shared service after an

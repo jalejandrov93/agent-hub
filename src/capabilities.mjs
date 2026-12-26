@@ -16,7 +16,7 @@ export const CAPABILITY_KEYS = Object.freeze([
 ])
 
 // sessionResume from adapter argv support (agy --conversation, opencode -s, codex exec resume; copilot none; claude has no hub CLI adapter)
-// github only where the CLI has built-in GitHub access (copilot) or works through GitHub PRs (jules)
+// github only where the CLI has built-in GitHub access (copilot)
 // git because every local CLI runs in a checkout
 // web is a RESERVED key with no adapter signal today so false everywhere
 // messagingTurnBoundary: can receive inter-agent notices injected at job_reply turn boundaries (agy, opencode, codex, claude).
@@ -37,8 +37,6 @@ export const AGENT_CAPABILITIES = Object.freeze({
   // claude: no hub CLI adapter (tiers are host-only routing hints), so the hub cannot resume a host-run
   // Claude subagent session; the host may continue it with its own mechanism. Local git repo checkout; no github CLI or web signal
   claude: Object.freeze({ read: true, write: true, git: true, github: false, web: false, sessionResume: false, largeContext: false, messagingTurnBoundary: true, messagingMidRun: false, browser: false }),
-  // jules: unattended background runner creating GitHub PRs; write/git/github only, not read
-  jules: Object.freeze({ read: false, write: true, git: true, github: true, web: false, sessionResume: true, largeContext: false, messagingTurnBoundary: false, messagingMidRun: false, browser: false }),
 })
 
 /**

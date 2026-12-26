@@ -15,10 +15,7 @@ import { reconcileOrphans, listJobs, readResult, responsePath } from './jobstore
 import { agentsStatusTool, routeTool, knownTaskTypes } from './tools/agents.mjs'
 import { delegateTool, jobWaitTool, jobStatusTool, jobResultTool, jobCancelTool, jobReplyTool } from './tools/jobs.mjs'
 import { taskAssignTool, taskContinueTool, taskStatusTool, taskCloseTool } from './tools/assignments.mjs'
-import { julesDelegateTool, julesSourcesTool, julesCheckTool, julesSessionsTool, julesAccountsTool, julesSchedulesTool, julesInteractTool, julesWait, julesSuperviseTool } from './tools/jules.mjs'
-import { computeAttention } from './cloud/check.mjs'
 import { agentsQuotaTool } from './tools/agents.mjs'
-import { resumeRemoteJobs } from './cloud/runner.mjs'
 import { metricsTool, executionGraphTool } from './tools/insights.mjs'
 import { planTaskTool, executePlanTool } from './tools/planner.mjs'
 import { learningProposeTool, learningProbeTool, learningProbeResultTool } from './tools/learnings.mjs'
@@ -48,15 +45,7 @@ import {
   MetricsResponse,
   Learning,
   LearningKind,
-  JulesCheckResponse,
-  JulesInteractResponse,
-  JulesWaitResponse,
   AgentQuotaRow,
-  JulesSessionsResponse,
-  JulesSourcesResponse,
-  JulesAccountsResponse,
-  JulesSchedulesResponse,
-  JulesSuperviseResponse,
   TaskTurnResponse,
   TaskStatusResponse,
   TaskCloseResponse,
@@ -678,7 +667,7 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
         'waitMode: "none" returns at create/start (generic default); "attention" also returns on waiting/attention ' +
         '(AWAITING_*/PAUSED, claude-code/opencode default); "terminal" waits for a terminal status only. ' +
         'An explicit waitMode always beats the harness default; the MCP client hint only supplies that default. ' +
-        'waiting≠failure — act via jules_interact/job_reply, then observe again. ' +
+        'waiting≠failure — act via job_reply, then observe again. ' +
         'An explicit mode wins over every routed chain step\'s own mode (reported as modeOverride: {requested, stepMode} when they differ); ' +
         'omit mode to let each chain step\'s declared mode apply (default read). ' +
         'Prefer this over delegate(): it routes, retries and falls back, and a job that starts and then fails on quota ' +
@@ -698,9 +687,7 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       title: 'Wait for a job to finish',
       description:
         'Poll a job until it reaches a terminal state or timeoutS (max 60s) elapses. ' +
-        'A remote (Jules) session waiting for interaction (AWAITING_*/PAUSED) also ends the wait immediately: ' +
-        'done+waiting:true with attentionRequired, attentionReason and recommendedAction — then act via jules_interact. ' +
-        'waiting≠failure. done+timedOut:true means only the local budget elapsed; the job/session keeps running. ' +
+        'timedOut:true means only the local budget elapsed; the job keeps running. ' +
         'Fan-out: pass jobIds instead of jobId to wait on several jobs at once; the reply lists jobs (in your order), ' +
         'completed and pending. until:"any" returns as soon as one finishes — read it, then wait again on pending.',
       inputSchema: {
@@ -760,30 +747,23 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
     {
       title: 'Reply to a finished agy/opencode job, resuming its session',
       description:
-        'Start a new turn in a terminal job\'s conversation, using its recorded sessionId. agy (--conversation), opencode (-s) ' +
-        'and jules (its remote session) support this; copilot returns {status:"failed", errorKind:"unsupported"} without spawning ' +
-        'anything. For a jules job this never starts a new local job: it relays message/action to the existing remote session ' +
-        '(a RUNNING jules parent is accepted, not just a terminal one). mode defaults to the parent job\'s mode; switching ' +
-        'read -> write goes through the same worktree gate + lock as delegate() (not applicable to jules). ' +
-        'A parent that is not yet terminal/running (errorKind:"not_terminal") or has no sessionId (errorKind:"no_session") is also rejected.',
+        'Start a new turn in a terminal job\'s conversation, using its recorded sessionId. agy (--conversation), opencode (-s), ' +
+        'codex (exec resume) and gentle-shell (--fork) support this; copilot returns {status:"failed", errorKind:"unsupported"} ' +
+        'without spawning anything. mode defaults to the parent job\'s mode; switching ' +
+        'read -> write goes through the same worktree gate + lock as delegate(). ' +
+        'A parent that is not yet terminal (errorKind:"not_terminal") or has no sessionId (errorKind:"no_session") is also rejected.',
       inputSchema: {
         jobId: jobIdArg,
-        message: z.string().min(1).optional().describe('The reply/follow-up prompt text. Required for every agent except a jules approve_plan.'),
+        message: z.string().min(1).describe('The reply/follow-up prompt text.'),
         mode: modeEnum.optional(),
         timeoutS: z.number().int().positive().optional(),
         title: z.string().optional(),
         taskType: taskTypeArg,
-        action: z
-          .enum(['message', 'approve_plan'])
-          .optional()
-          .describe(
-            'jules only: which remote call to make. Defaults to approve_plan when the session is AWAITING_PLAN_APPROVAL and no message was given, otherwise message.'
-          ),
       },
       outputSchema: DelegateResponse,
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
-    guard(({ jobId, message, mode, timeoutS, title, taskType, action }) => jobReplyTool({ jobId, message, mode, timeoutS, title, taskType, action }))
+    guard(({ jobId, message, mode, timeoutS, title, taskType }) => jobReplyTool({ jobId, message, mode, timeoutS, title, taskType }))
   )
 
   // Task assignments: one plan task kept in one agent's native session across
@@ -801,8 +781,8 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
         'findings, corrections, "now execute the plan") call task_continue with the SAME assignmentId — never a new ' +
         'task_assign or delegate — until the human says the task is done; then call task_close. Returns ' +
         '{assignmentId, jobId, status} immediately and never waits; poll with job_wait/job_status on jobId or with ' +
-        'task_status. Only agy, opencode and codex (errorKind:"unsupported_agent" otherwise); for Jules use ' +
-        'jules_delegate + jules_interact. Write mode requires cwd to be a secondary `git worktree add` checkout.',
+        'task_status. Only agy, opencode and codex (errorKind:"unsupported_agent" otherwise). ' +
+        'Write mode requires cwd to be a secondary `git worktree add` checkout.',
       inputSchema: {
         agent: z.enum(['agy', 'opencode', 'codex', 'gentle-shell']),
         model: z.string().min(1),
@@ -899,231 +879,6 @@ export function buildServer({ env = process.env, deps = {}, taskPollMs = 500 } =
       annotations: { readOnlyHint: false },
     },
     guard(({ assignmentId, verdict, note }) => taskCloseTool({ assignmentId, verdict, note }))
-  )
-
-  register(
-    'jules_delegate',
-    {
-      title: 'Delegate a task to Jules (Google\'s remote coding agent)',
-      description:
-        'Start a Jules session. The work runs on GOOGLE\'S OWN SERVERS, not locally — Jules clones the named GitHub source, ' +
-        'works in its own sandbox, and the result is a GITHUB PULL REQUEST (or a pushed branch), never a change to this cwd. ' +
-        'The Jules API is ALPHA and its shapes may change. Requires JULES_API_KEY in the environment and either cwd (to infer ' +
-        'the source/branch from the git remote) or an explicit source. Returns {jobId, status:"queued"} immediately; poll with ' +
-        'job_wait/job_status, read with job_result, and use job_reply to send a message or approve a plan. job_cancel on a jules ' +
-        'job ONLY stops this server\'s own polling — Jules exposes no cancel endpoint, so the remote session keeps running. ' +
-        'The session keeps running even when THIS machine is off, so polling is never the only way to learn the outcome: pick the ' +
-        'session up later with jules_check (which reads the Jules API live and finalizes the local job), or jules_sessions first to ' +
-        'find a session this machine has no record of.',
-      inputSchema: {
-        task: z.string().min(1).describe('The prompt/task text.'),
-        cwd: z.string().min(1).optional().describe('Local checkout used to infer source/startingBranch from the git remote. Optional if source is given.'),
-        source: z.string().min(1).optional().describe('An explicit Jules source name, e.g. "sources/github/acme/widgets" (see jules_sources). Wins over cwd inference.'),
-        startingBranch: z.string().min(1).optional().describe('Branch Jules starts from. Defaults to the branch inferred from cwd, if any.'),
-        title: z.string().optional(),
-        requirePlanApproval: z.boolean().optional().default(false).describe('If true, Jules pauses for approval (job_reply action:"approve_plan") before coding.'),
-        automationMode: z.string().optional().default('AUTO_CREATE_PR').describe('Jules automationMode, e.g. AUTO_CREATE_PR.'),
-        timeoutS: z.number().int().positive().optional(),
-        taskType: taskTypeArg,
-        account: z.string().min(1).optional().describe('Jules account id to use (see jules_accounts). Defaults to the configured selection policy; falls back to the JULES_API_KEY environment variable when no accounts exist.'),
-      },
-      outputSchema: DelegateResponse,
-      annotations: { readOnlyHint: false, openWorldHint: true },
-    },
-    guard(({ task, cwd, source, startingBranch, title, requirePlanApproval, automationMode, timeoutS, taskType, account }) =>
-      julesDelegateTool({ task, cwd, source, startingBranch, title, requirePlanApproval, automationMode, timeoutS, taskType, account })
-    )
-  )
-
-  register(
-    'jules_sources',
-    {
-      title: 'List GitHub repos connected to the Jules account',
-      description:
-        'List the GitHub repositories connected to a Jules account. Repos are connected in the Jules web UI (jules.google.com) and ' +
-        'cannot be added through this API — use the returned source name with jules_delegate. Pass account to choose a configured ' +
-        'account (see jules_accounts); with none configured this reads the JULES_API_KEY environment variable. An account whose /sources call is refused ' +
-        'reports noSourceAccess (it has no source access), which is NOT a rejected key.',
-      inputSchema: {
-        account: z.string().min(1).optional().describe('Jules account id to read (see jules_accounts). Defaults to the highest-priority enabled account, or the JULES_API_KEY environment variable when none are configured.'),
-      },
-      outputSchema: JulesSourcesResponse,
-      annotations: { readOnlyHint: true, openWorldHint: true, idempotentHint: true },
-    },
-    guard(({ account }) => julesSourcesTool({ account }))
-  )
-
-  register(
-    'jules_accounts',
-    {
-      title: 'List configured Jules accounts',
-      description:
-        'Read-only view of the configured Jules accounts: masked keys (keyPresent/keyLast4, never the raw key), their rolling-24h and ' +
-        'concurrent usage, and the last /sources cache status per account. Accounts are created and edited in the dashboard. Use an id ' +
-        'from here as jules_delegate/jules_sources account.',
-      inputSchema: {},
-      outputSchema: JulesAccountsResponse,
-      annotations: { readOnlyHint: true, idempotentHint: true },
-    },
-    guard(() => julesAccountsTool({}))
-  )
-
-  register(
-    'jules_schedules',
-    {
-      title: 'List recurring Jules tasks',
-      description:
-        'Read-only view of the recurring Jules tasks owned by the dashboard service: each schedule with its next run and the ' +
-        'outcome of the job it started last time. The Jules API has no scheduling, so agent-hub owns recurrence; schedules are ' +
-        'created and edited in the dashboard, never here. A schedule whose previous job is still running is skipped (recorded as ' +
-        'lastStatus "skipped") rather than piling up a duplicate session against the same repo.',
-      inputSchema: {},
-      outputSchema: JulesSchedulesResponse,
-      annotations: { readOnlyHint: true, idempotentHint: true },
-    },
-    guard(() => julesSchedulesTool({}))
-  )
-
-  register(
-    'jules_check',
-    {
-      title: 'Check a Jules session live',
-      description:
-        'Ask the Jules API RIGHT NOW what a session did — one getSession plus one activities read, with NO local poller involved. ' +
-        'This is the way to learn the outcome after a reboot or days later, when the MCP server and dashboard that started the ' +
-        'session are long gone. Pass jobId to read its remote.sessionId, persist the fresh state/PR url/branch and, when the session ' +
-        'is terminal while the job is still "running", finalize that job so job_result returns the real answer and the PR link. ' +
-        'Pass sessionId alone to inspect a session this machine has no record of. Recovery path for a Jules job whose session ' +
-        'finished while the machine was off: jules_sessions to find the session, then jules_check to finalize it locally.',
-      inputSchema: {
-        jobId: z.string().min(1).optional().describe('Local jobId whose remote.sessionId should be checked and, if terminal, finalized.'),
-        sessionId: z.string().min(1).optional().describe('A bare Jules session id, for a session this machine has no local job for.'),
-      },
-      outputSchema: JulesCheckResponse,
-      annotations: { readOnlyHint: false, openWorldHint: true, idempotentHint: true },
-    },
-    guard(async ({ jobId, sessionId }) => {
-      const check = await julesCheckTool({ jobId, sessionId, enrich: true })
-      if (check.attentionRequired !== undefined) return check
-      return {
-        ...check,
-        ...computeAttention({ state: check.state, record: check }),
-      }
-    })
-  )
-
-  register(
-    'jules_interact',
-    {
-      title: 'Interact with a Jules session',
-      description:
-        'Send a message or approve a plan for an active Jules session. Only action "reply" (requires message) and "approve_plan" ' +
-        'are supported. Jules runs remotely on Google infrastructure and does NOT support remote pause, resume, or cancel. ' +
-        'Model A: interacting never restarts polling — after this call nothing observes the session until you do ' +
-        '(jules_wait/jules_check) or the supervisor owns it. job_wait alone will NOT see post-interaction completion.',
-      inputSchema: {
-        jobId: z.string().min(1).optional().describe('Local jobId whose remote.sessionId should receive the interaction.'),
-        sessionId: z.string().min(1).optional().describe('A bare Jules session id.'),
-        action: z.enum(['reply', 'approve_plan']).describe('Interaction action: reply (requires message) or approve_plan.'),
-        message: z.string().min(1).optional().describe('The reply message text. Required when action is reply.'),
-      },
-      outputSchema: JulesInteractResponse,
-      annotations: { readOnlyHint: false, openWorldHint: true },
-    },
-    guard(({ jobId, sessionId, action, message }) => julesInteractTool({ jobId, sessionId, action, message }))
-  )
-
-  register(
-    'jules_wait',
-    {
-      title: 'Wait locally for a Jules session to need you or finish',
-      description:
-        'Local orchestration only — the Jules API has no wait endpoint. Polls with a local budget until the session reaches ' +
-        'a terminal state (done+terminal) or a waiting state AWAITING_*/PAUSED (done+waiting, with attentionRequired, ' +
-        'attentionReason and recommendedAction — then act via jules_interact). Returns done+timedOut:false only when the ' +
-        'local budget elapsed while the session keeps working; the remote session is unaffected. ' +
-        'jules_interact never restarts observation — after interacting, nothing observes the session until you ' +
-        'wait/check again or jules_supervise owns it. jules_supervise holds the watcher lease; a concurrent ' +
-        'jules_wait then observes read-only. waiting≠failure. ' +
-        'Never a watch daemon: one bounded wait per call; continuous supervision is the future jules_supervise.',
-      inputSchema: {
-        jobId: z.string().min(1).optional().describe('Local jobId whose remote.sessionId should be watched.'),
-        sessionId: z.string().min(1).optional().describe('A bare Jules session id.'),
-        timeoutS: z.number().int().positive().max(600).optional().default(30),
-        pollIntervalS: z.number().int().positive().max(60).optional(),
-      },
-      outputSchema: JulesWaitResponse,
-      // Observation with local side effects: checkRemoteSession persists the
-      // fresh state and may finalize the local job — readOnlyHint:false.
-      annotations: { readOnlyHint: false, openWorldHint: true, idempotentHint: true },
-    },
-    guard(({ jobId, sessionId, timeoutS, pollIntervalS }) =>
-      julesWait({ jobId, sessionId, timeoutS, intervalMs: pollIntervalS != null ? pollIntervalS * 1000 : undefined })
-    )
-  )
-
-  register(
-    'jules_sessions',
-    {
-      title: 'List Jules sessions live from the API',
-      description:
-        'List the account\'s Jules sessions straight from the Jules API, newest first, WITHOUT any local polling or job history — this is ' +
-        'how you find out what a session did while the machine was off or after a reboot. Each row carries the session state, PR ' +
-        'url and working branch, plus jobId: the local job that started it, or null when this machine has no record (a reinstall, ' +
-        'or a session started elsewhere). Sessions belong to one account, so with several configured this queries every enabled ' +
-        'account in parallel and merges the rows (each tagged accountId); pass account to read just one, and accountErrors reports ' +
-        'any account whose query failed without failing the call. Recovery path: find the session here, then jules_check to finalize ' +
-        'its local job.',
-      inputSchema: {
-        limit: z.number().int().positive().max(100).optional().default(20).describe('Maximum number of sessions to return, newest first.'),
-        state: z.string().min(1).optional().describe('Only return sessions in this state, e.g. COMPLETED.'),
-        account: z.string().min(1).optional().describe('Jules account id to read (see jules_accounts). Defaults to every enabled account that has a key, or the JULES_API_KEY environment variable when none are configured.'),
-      },
-      outputSchema: JulesSessionsResponse,
-      annotations: { readOnlyHint: true, openWorldHint: true, idempotentHint: true },
-    },
-    guard(({ limit, state, account }) => julesSessionsTool({ limit, state, account }))
-  )
-
-  register(
-    'jules_supervise',
-    {
-      title: 'Supervise a Jules session with autonomous watch and interaction',
-      description:
-        'Autonomous watch-and-interact loop for a Jules session. Acquires the watch lease so concurrent ' +
-        'watchers observe read-only. Continuously observes the session, auto-approving plans (if enabled) ' +
-        'and classifying user feedback through hard gates across 3 levels with evidence (AUTO_REPLY: strict mechanical allowlist; ' +
-        'SAFE_CONTINUE: conditional operational blockers; REQUEST_USER: 10 escalation classes), on separate ' +
-        'budgets (maxAutoReplies/maxSafeContinues). A PAUSED session is never auto-resumed. ' +
-        'Returns with outcome: terminal (completed/failed), attention (needs human decision), paused, ' +
-        'timeout, or budget_exhausted (a budget reached).',
-      inputSchema: {
-        jobId: z.string().min(1).optional().describe('Local jobId whose remote.sessionId should be supervised.'),
-        sessionId: z.string().min(1).optional().describe('A bare Jules session id.'),
-        autoApprovePlan: z.boolean().optional().default(true).describe('Automatically approve plans when AWAITING_PLAN_APPROVAL.'),
-        autoResolveFeedback: z.boolean().optional().default(true).describe('Automatically reply to unambiguous questions when AWAITING_USER_FEEDBACK.'),
-        maxAutoReplies: z.number().int().nonnegative().optional().default(2).describe('Maximum number of auto-replies across the session.'),
-        maxSafeContinues: z.number().int().nonnegative().optional().default(3).describe('Maximum number of safe continues across the session.'),
-        pauseAfterAmbiguity: z.boolean().optional().default(true).describe('Pause and request user attention if feedback cannot be safely auto-resolved.'),
-        timeoutS: z.number().int().positive().max(600).optional().default(300).describe('Supervision timeout in seconds.'),
-        pollIntervalS: z.number().int().positive().max(60).optional().describe('Poll interval in seconds between checks.'),
-      },
-      outputSchema: JulesSuperviseResponse,
-      annotations: { readOnlyHint: false, openWorldHint: true },
-    },
-    guard(({ jobId, sessionId, autoApprovePlan, autoResolveFeedback, maxAutoReplies, maxSafeContinues, pauseAfterAmbiguity, timeoutS, pollIntervalS }) =>
-      julesSuperviseTool({
-        jobId,
-        sessionId,
-        autoApprovePlan,
-        autoResolveFeedback,
-        maxAutoReplies,
-        maxSafeContinues,
-        pauseAfterAmbiguity,
-        timeoutS,
-        pollIntervalS,
-      })
-    )
   )
 
   register(
@@ -1465,22 +1220,6 @@ async function main() {
   rescueWriterCopies()
   if (changed.length > 0) log(`reconciled ${changed.length} orphaned job(s) on startup: ${changed.join(', ')}`)
 
-  // Fire-and-forget: resumeRemoteJobs returns synchronously and never throws,
-  // so a slow/unreachable Jules API can never block or crash the handshake.
-  try {
-    const { resumed, failed, unkeyed = [] } = resumeRemoteJobs()
-    if (resumed.length > 0 || failed.length > 0) {
-      log(`resumed ${resumed.length} remote job(s) on startup; ${failed.length} could not be resumed`)
-    }
-    // Not an error: those sessions keep running remotely. Say how to pick them
-    // up rather than leaving them silently unpolled.
-    if (unkeyed.length > 0) {
-      log(`${unkeyed.length} remote job(s) still running but no Jules key is configured here — add an account, then jules_check to pick them up`)
-    }
-  } catch (error) {
-    log('resumeRemoteJobs failed:', error?.message ?? error)
-  }
-
   // Fire-and-forget: never awaited, so a slow/missing CLI never delays the
   // stdio handshake below. See src/startup.mjs for the non-blocking wiring.
   scheduleStartupDiscovery()
@@ -1493,7 +1232,7 @@ async function main() {
 
   // Deliberately NOT startScheduler(): this MCP server is a per-session stdio
   // process, and the dashboard already runs the scheduler as the one
-  // long-lived process. Two schedulers would double-fire every schedule.
+  // long-lived process.
   // serveStdio serves 2026-07-28 clients (server/discover, per-request capabilities,
   // tasks) and legacy 2025-era clients (initialize) from the same factory; one
   // server instance is pinned per connection.
