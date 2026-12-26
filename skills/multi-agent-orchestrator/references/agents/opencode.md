@@ -80,7 +80,7 @@ verified idempotent and safe: it returns `{"interrupted": <bool>}` with exit 0, 
 on an already-finished session. It is best-effort — it never changes the job's recorded
 `status`/`errorKind`, has its own short timeout, and never throws into finalization. The outcome
 is recorded as a `job.interrupted` event, not folded into `job.failed`. No other adapter (`agy`,
-`copilot`, `codex`, `jules`) defines this hook, so this is opencode-only (upstream issue #48683).
+`copilot`, `codex`) defines this hook, so this is opencode-only (upstream issue #48683).
 
 ## Models: the dashboard decides (model policy)
 

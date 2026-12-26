@@ -25,7 +25,7 @@ Claude Code / OpenCode / any MCP client
                   │
       ┌───────────┼───────────┐
       ▼           ▼           ▼
-     agy       OpenCode     Copilot        (…and Codex, Jules)
+     agy       OpenCode     Copilot        (…and Codex)
       │           │           │
       └───────────┼───────────┘
                   ▼
@@ -73,8 +73,8 @@ Claude Code
 
 ## Key features
 
-- **Multi-agent delegation** — agy (Antigravity), OpenCode, GitHub Copilot CLI,
-  Codex CLI locally, and Google Jules in the cloud.
+- **Multi-agent delegation** — agy (Antigravity), OpenCode, GitHub Copilot CLI
+  and Codex CLI.
 - **Capability-aware routing** — filters candidates by hard requirements and
   ranks them by quality, cost and latency preferences.
 - **Reliable execution** — retries, automatic fallback chains, per-class circuit
@@ -120,13 +120,13 @@ Claude Code
                     │ Storage            │
                     └─────────┬──────────┘
                               │
-          ┌───────────────────┼──────────────────┐
-          ▼                   ▼                  ▼
-      Local CLIs           Cloud              State
-      agy                  Jules              SQLite
-      OpenCode                                Events
-      Copilot                                 Artifacts
-      Codex
+                    ┌─────────┴──────────┐
+                    ▼                    ▼
+                Local CLIs             State
+                agy                    SQLite
+                OpenCode               Events
+                Copilot                Artifacts
+                Codex
 ```
 
 → **[Architecture](docs/architecture.md)** ·
@@ -135,14 +135,13 @@ Claude Code
 
 ## Supported agents
 
-| Agent | Local / Cloud | Typical use |
-|---|---|---|
-| Antigravity (`agy`) | Local | Delegated coding tasks, large-context recon |
-| OpenCode | Local | Coding and research, free-tier models |
-| GitHub Copilot CLI | Local | GitHub-aware tasks |
-| Codex CLI | Local | Bounded fallback tasks |
-| Gentle Shell (`pi`) | Local | Used only when you name it; bills an API key per token |
-| Google Jules | Cloud | Long-running remote tasks that end in a pull request |
+| Agent | Typical use |
+|---|---|
+| Antigravity (`agy`) | Delegated coding tasks, large-context recon |
+| OpenCode | Coding and research, free-tier models |
+| GitHub Copilot CLI | GitHub-aware tasks |
+| Codex CLI | Bounded fallback tasks |
+| Gentle Shell (`pi`) | Used only when you name it; bills an API key per token |
 
 agy multi-account profiles (agys) each run with their own `HOME`; run
 `agent-hub agys sync` once so every profile shares the base `~/.gemini`
@@ -152,8 +151,7 @@ agy multi-account profiles (agys) each run with their own `HOME`; run
 Per-agent notes: **[agy](docs/providers/agy.md)** ·
 **[OpenCode](docs/providers/opencode.md)** ·
 **[Copilot](docs/providers/copilot.md)** ·
-**[Gentle Shell](docs/providers/gentle-shell.md)** ·
-**[Jules](docs/providers/jules.md)**
+**[Gentle Shell](docs/providers/gentle-shell.md)**
 
 ## Quick start
 
@@ -316,12 +314,12 @@ The screenshots use sample data.
 | `AGENT_HUB_MCP_TASKS` / `AGENT_HUB_REROUTE` | `off` disables the MCP tasks extension / the reroute-after-quota of `dispatch` (both on by default). |
 | `AGENT_HUB_LIVE` | `1` enables the opt-in live test and benchmark paths. |
 | `AGENT_HUB_DISABLE_STARTUP_DISCOVERY` | `1` skips the background discovery pass at startup. |
-| `AGENT_HUB_TOOLSET` | MCP tool surface: `full` (default, all tools) or `core` (12-tool subset). |
+| `AGENT_HUB_TOOLSET` | MCP tool surface: `full` (default, all tools) or `core` (11-tool subset). |
 
 `core` suits hosts without tool search and smaller orchestrator models; set it in the MCP
 client's server `env` block (`mcpServers['agent-hub'].env.AGENT_HUB_TOOLSET = "core"` in
 Claude Code, `mcp['agent-hub'].environment` in OpenCode). With `core`, the messaging,
-`task_*`, `jules_*` (except `jules_delegate`), `learning_probe*`, plan/execute and metrics tools are hidden; use `full` when you need
+`task_*`, `learning_probe*`, plan/execute and metrics tools are hidden; use `full` when you need
 them. To compare orchestrators, see
 [`bench/orchestrator-eval/README.md`](bench/orchestrator-eval/README.md).
 
@@ -360,7 +358,6 @@ hygiene and the read-mode guard are documented separately.
 - [OpenCode](docs/providers/opencode.md)
 - [GitHub Copilot CLI](docs/providers/copilot.md)
 - [Gentle Shell](docs/providers/gentle-shell.md)
-- [Jules (cloud)](docs/providers/jules.md)
 
 **Reference**
 - [MCP tools](docs/reference/tools.md)

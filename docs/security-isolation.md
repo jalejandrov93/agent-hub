@@ -113,7 +113,7 @@ Secret filtering evaluates variable names against `SECRET_PATTERNS` (`src/sandbo
 5. `/^GH_TOKEN$/` (GitHub CLI and Copilot token)
 6. `/^ANTHROPIC_/` (e.g., `ANTHROPIC_API_KEY`)
 7. `/^OPENAI_/` (e.g., `OPENAI_API_KEY`, `OPENAI_ORG_ID`)
-8. `/^JULES_API_KEY$/` (Google Jules remote API token)
+8. `/^JULES_API_KEY$/` (Google Jules key, still hidden although the hub no longer uses it)
 
 #### Redaction / Unset Behavior (H.1)
 - Under roadmap item H.1 (`docs/roadmap-post-d1.md:544`), secret environment variables are **completely omitted (unset)** from the child environment dictionary (`src/sandbox.mjs:65-67`), rather than being masked with dummy string values such as `'***'`.

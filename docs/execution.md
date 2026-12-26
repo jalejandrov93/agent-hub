@@ -196,9 +196,7 @@ Limits that matter:
 - `delegate` never reroutes: a quota failure there is final, so prefer `dispatch`.
 - A scoped writer's partial patch that no longer applies cleanly is left at its
   `scope.patch` path and named in the next attempt's task text.
-- `job_wait` is unchanged: it already blocks until terminal or attention.
-- A Jules session that needs attention (`AWAITING_*`/`PAUSED`) is not pushed;
-  `job_wait`/`jules_wait` still report it.
+- `job_wait` is unchanged: it already blocks until terminal.
 
 ## Task assignments
 
@@ -216,8 +214,7 @@ re-read the codebase.
 3. `task_close` records the human verdict (`accepted` or `abandoned`). The
    assignment becomes `closed` and further turns are refused with `closed`.
 
-Only agy, opencode and codex are assignable. Jules keeps its own remote
-multi-turn session through `jules_interact`.
+Only agy, opencode, codex and gentle-shell are assignable.
 
 | Topic | Behavior |
 |---|---|

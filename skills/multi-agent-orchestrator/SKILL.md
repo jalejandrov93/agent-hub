@@ -1,12 +1,12 @@
 ---
 name: multi-agent-orchestrator
 description: >
-  Orchestrates bounded read, review, research, and scoped-write subtasks across local and cloud
-  agents (agy/agys, opencode, copilot, codex, jules) via the `agent-hub` MCP server, for parallel
-  fan-out, context compression, external quota offloading, cross-model second opinions, or
-  unattended cloud PRs. Trigger: multi-agent, delegate, orchestrate, parallelize, agent team,
+  Orchestrates bounded read, review, research, and scoped-write subtasks across local CLI
+  agents (agy/agys, opencode, copilot, codex) via the `agent-hub` MCP server, for parallel
+  fan-out, context compression, external quota offloading, or cross-model second
+  opinions. Trigger: multi-agent, delegate, orchestrate, parallelize, agent team,
   agent swarm, second opinion, save tokens, "agy", "antigravity", "agys", "gemini", "gemini flash",
-  "opencode", "muse", "copilot", "codex", "jules", free model, cheap model, which agent,
+  "opencode", "muse", "copilot", "codex", free model, cheap model, which agent,
   don't burn Claude, distribute this task, use all agents, adversarial review, revalidate agents,
   agent-hub dashboard.
 license: MIT
@@ -118,8 +118,6 @@ add several kilobytes of context.
   writers, worktree writes, `job_reply` workflows, task headers, and deferred-issues ledger.
 - [references/error-recovery.md](references/error-recovery.md) — `errorKind` recovery table,
   `route` `skipped` reasons, `primary:null` fallback, and the learning/proposal loop.
-- [references/cloud-jules.md](references/cloud-jules.md) — unattended cloud PR delegation via Jules
-  (`jules_*` tools, check/resume, and cancel semantics).
 - [references/dashboard-and-ops.md](references/dashboard-and-ops.md) — dashboard deep links,
   `overrides.json` policy, event watcher, and no-MCP CLI fallbacks.
 - [references/hosts/claude-code.md](references/hosts/claude-code.md) — running `claude` tiers via

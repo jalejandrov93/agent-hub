@@ -10,7 +10,7 @@ instead of re-describing live state in chat:
 |---|---|
 | `#/now` | State at a glance, quiet jobs and broken providers, quota left, running jobs with **Cancel**, and the last 24 hours with changes, checks and output |
 | `#/setup?task=` | Who takes each task now and why a step is skipped; per model: on/off, test prompt, reset, removal; OpenCode models and their order |
-| `#/accounts?account=` | `agys` accounts, their quota and how the next one is chosen; Jules accounts, repositories, schedules and sessions |
+| `#/accounts?account=` | `agys` accounts, their quota and how the next one is chosen |
 | `#/approvals` | Routing proposals and learnings awaiting an answer, each with Undo |
 | `#/preferences` | Quiet time, low-quota limit and theme; agent commands, overrides, failure rules, time limits, tools and paths |
 
@@ -41,20 +41,20 @@ agent-hub watch --follow --root <rootExecutionId> --until-terminal
 ## Tool surface (AGENT_HUB_TOOLSET)
 
 `AGENT_HUB_TOOLSET` selects the exposed MCP tools: `full` (default, every tool) or `core`
-(12 tools — `agents_status`, `agents_quota`, `route`, `dispatch`, `delegate`, `job_wait`,
-`job_status`, `job_result`, `job_cancel`, `job_reply`, `jules_delegate`, `learning_propose`).
+(11 tools — `agents_status`, `agents_quota`, `route`, `dispatch`, `delegate`, `job_wait`,
+`job_status`, `job_result`, `job_cancel`, `job_reply`, `learning_propose`).
 Any other value falls back to `full` with a warning on stderr.
 
 Pick `core` for hosts without tool search or smaller orchestrator models, set in the MCP
 client's server `env` block (Claude Code:
 `mcpServers['agent-hub'].env.AGENT_HUB_TOOLSET = "core"`; OpenCode: `mcp['agent-hub'].environment`).
-With `core`, the messaging, `task_*`, `jules_*` except `jules_delegate`, `learning_probe*`,
+With `core`, the messaging, `task_*`, `learning_probe*`,
 plan/execute and metrics tools are not exposed; use `full` when you need them.
 
 ## Measuring orchestration (eval kit)
 
 The evaluation kit lives in `bench/orchestrator-eval/` in the agent-hub repository:
-`scenarios.json` holds 14 scenarios, next to a protocol README for comparing a baseline and
+`scenarios.json` holds 13 scenarios, next to a protocol README for comparing a baseline and
 a candidate skill or hub across two or more orchestrators.
 
 ```bash

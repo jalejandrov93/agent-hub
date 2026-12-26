@@ -38,9 +38,9 @@ by `workflowId` so identical steps in different runs never share a job.
 A waiting node resumes only via `resumeWorkflowNodeFromExecution(jobId)`:
 it reads the record's `workflow_id/step_id` (C0), no-ops unless the node is
 `WAITING` (`not-waiting:<estado>`), and CASes `WAITING→RUNNING` without
-stealing a live owner's claim (`owned-elsewhere` otherwise). Both
-`jules_supervise` and `jules_interact` call it best-effort after every
-successful interaction — the engine never polls Jules itself. Harness
+stealing a live owner's claim (`owned-elsewhere` otherwise). Nothing in
+the hub calls it since Jules was removed: no agent left waits for an
+interaction in the middle of a job. Harness
 session origin (`_meta.sessionId` → `harness_origins`, mapping only,
 `supportsWake:false`) is recorded for the future lifecycle bridge.
 

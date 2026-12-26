@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - With `agys`, the hub reads the models of every enabled account, not only
   those of plain `agy`, and sends each job to an account that has its model.
 
+### Removed
+
+- Google Jules, which its maker shuts down on December 31, 2026: the `jules_*`
+  tools, its accounts, scheduled runs and dashboard sections, the `action`
+  parameter of `job_reply`, and `JULES_API_KEY` as a setting. Old Jules jobs
+  stay in the history, and one left running is closed when the hub starts. The
+  hub does not delete `accounts.json`, `schedules.json` or `sources-cache.json`
+  from its state folder; `accounts.json` holds API keys, so delete it yourself.
+
 ### Changed
 
 - The dashboard has two places, **Now** and **Setup** (Routing, Accounts,
