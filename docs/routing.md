@@ -62,6 +62,12 @@ same opencode Go quota): such a job is rejected before launch with `code: model_
 that model is allowed for opencode in the dashboard. See
 [providers/opencode.md](providers/opencode.md#models-the-dashboard-decides-model-policy).
 
+The `gemini-4-hydrogen-*` steps are the default Antigravity **line**. Setup → Routing →
+Antigravity model lists the lines `agy models` offers at every effort the tasks use (for example
+`gemini-helium`); the one you pick takes all of those steps, each at its own effort. If agy
+retires the chosen line, tasks go back to the default one, and if that is gone too, to the first
+Gemini line still listed. New lines appear after "Check all models" or the next discovery.
+
 Codex is only ever a last fallback, for small bounded tasks: its plan quota is
 limited, and every call carries a baseline of about 17,000 input tokens (its own
 system prompt), even for a one-word reply. Batch questions into one task. Model

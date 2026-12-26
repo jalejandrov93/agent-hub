@@ -14,6 +14,7 @@ import { quotaRoutingMode, quotaSkipReason } from './routing/quota-gate.mjs'
 import { resolveAgyProfileSync as defaultResolveAgyProfileSync, getAgysMode } from './providers/agys.mjs'
 import { requirementsFor } from './capabilities.mjs'
 import { expandChain, isPoolModel } from './model-policy.mjs'
+import { applyAgyLine } from './agy-line.mjs'
 
 // T4: the ONLY taskTypes where codex appears (always as a last-resort
 // fallback — see DELEGATION_MAP) and therefore the only ones where the
@@ -29,6 +30,9 @@ const CODEX_GATED_TASK_TYPES = new Set(['triage', 'mechanical-edit'])
  * opencode steps name a pool (`@free`, `@go`) instead of a model id: the
  * catalog churns, so route() expands a pool to the models the user allowed
  * in the dashboard (model-policy.mjs expandChain).
+ *
+ * agy steps pin one Gemini line; route() moves them to the line the user chose
+ * in the dashboard, at the same effort (agy-line.mjs).
  */
 export const DELEGATION_MAP = {
   recon: {
@@ -254,7 +258,8 @@ export function resolveChain(taskType, env = process.env) {
   const applied = acceptedOrderFor(taskType, env, { chain: effective })
   const overrides = readOverrides(env)
   const held = (agent, model) => overrides[overrideKey(agent, model)]?.hold === true
-  const declared = withoutRemoved(applied ? applied.chain : effective, overrides)
+  // Holds and removals are for the models that would really run, so the line goes first.
+  const declared = withoutRemoved(applyAgyLine(applied ? applied.chain : effective, { env }), overrides)
   // Pinned ids that vanished from their CLI's live catalog are swapped for
   // the discovered successor (src/model-successors.mjs) AFTER ordering, so
   // the substitute takes the vanished candidate's exact slot in the chain.
@@ -280,7 +285,7 @@ export function resolveChain(taskType, env = process.env) {
     applied,
     substitutions: substitutions.filter(({ agent, to }) => overrides[overrideKey(agent, to)]?.removed !== true),
     // Every model this task would use if none were removed, successors included.
-    named: [...effective, ...substituted].flatMap((step) => [step, step.parallelWith]).filter(Boolean).map(({ agent, model }) => overrideKey(agent, model)),
+    named: [...applyAgyLine(effective, { env }), ...substituted].flatMap((step) => [step, step.parallelWith]).filter(Boolean).map(({ agent, model }) => overrideKey(agent, model)),
   }
 }
 

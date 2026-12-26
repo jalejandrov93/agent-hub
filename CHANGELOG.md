@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Setup → Routing lets you choose the Antigravity model line (for example
+  Gemini Helium instead of Gemini 4 Hydrogen) from what `agy models` lists.
+  Every task keeps its effort, and a retired line no longer leaves tasks
+  without Antigravity.
+
 ### Changed
 
 - The dashboard has two places, **Now** and **Setup** (Routing, Accounts,

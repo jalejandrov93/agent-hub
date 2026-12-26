@@ -63,6 +63,10 @@ Live model ids come from `route({taskType, includeCatalog: true})` or `agy model
 catalog moves over time. Start at `low`, and escalate only when `low` answers
 `INSUFFICIENT_EVIDENCE` or returns a provably wrong answer.
 
+The user picks the Gemini line in the dashboard (Setup → Routing), so `route()` may answer
+`gemini-helium-*` where this table says `gemini-4-hydrogen-*`: same efforts, same uses. Use the
+line `route()` returns.
+
 | Model | Tier | Use it for |
 |---|---|---|
 | `gemini-4-hydrogen-low` | cheap | recon, single-file facts, inventories, greps, counts |

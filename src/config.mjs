@@ -177,6 +177,10 @@ export const TASK_TYPE_TIMEOUTS_S = { 'ui-test': 1800 }
 // 90s/180s defaults — agy's own --print-timeout then abandons the turn.
 export const DEFAULT_TIMEOUTS_S = {
   agy: {
+    'gemini-helium-low': 300,
+    'gemini-helium-medium': 600,
+    'gemini-helium-high': 900,
+    'gemini-helium-xhigh': 1200,
     'gemini-4-hydrogen-low': 300,
     'gemini-4-hydrogen-medium': 600,
     'gemini-4-hydrogen-high': 900,
@@ -257,6 +261,10 @@ export function resolveVariant(agent, model, override) {
  */
 export const MODEL_REGISTRY = {
   agy: {
+    'gemini-helium-low': { tier: 'cheap', dataPolicy: 'unknown', strengths: 'recon, summarize huge artifacts' },
+    'gemini-helium-medium': { tier: 'cheap', dataPolicy: 'unknown', strengths: 'general read/write tasks' },
+    'gemini-helium-high': { tier: 'mid', dataPolicy: 'unknown', strengths: 'cross-module call-chain trace, second opinion, ui-test' },
+    'gemini-helium-xhigh': { tier: 'mid', dataPolicy: 'unknown', strengths: 'hardest reasoning on the agy gemini line' },
     'gemini-4-hydrogen-low': { tier: 'cheap', dataPolicy: 'unknown', strengths: 'recon, summarize huge artifacts' },
     'gemini-4-hydrogen-medium': { tier: 'cheap', dataPolicy: 'unknown', strengths: 'general read/write tasks' },
     'gemini-4-hydrogen-high': { tier: 'mid', dataPolicy: 'unknown', strengths: 'cross-module call-chain trace, second opinion, ui-test' },

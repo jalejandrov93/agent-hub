@@ -47,6 +47,10 @@ const fresh = () => ({
       { id: "opencode-go/kimi", pool: "go", allowed: true, source: "user", isNew: false },
     ],
   },
+  "/api/agy-line": {
+    catalogAvailable: true, chosen: null, inUse: "gemini-4-hydrogen",
+    lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"] }, { id: "gemini-4-hydrogen", efforts: ["low", "medium", "high"] }],
+  },
   "/api/providers": { available: true, source: "setting", mode: "auto", pinnedProfile: null, selected: { name: "work" }, profiles: [account("home", 90), account("work", 20)] },
   "/api/proposals": { proposals: [], unmapped: [], drift: [] },
   "/api/learnings": { learnings: [] },
@@ -129,6 +133,20 @@ describe("Routing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "glm-free" }))
     await waitFor(() => expect(screen.getByRole("button", { name: "glm-free" }).getAttribute("aria-pressed")).toBe("false"))
+  })
+
+  it("moves the Antigravity tasks to another line", async () => {
+    await open("/setup")
+    const lines = await screen.findByRole("group", { name: "Antigravity model" })
+    expect(within(lines).getByRole("button", { name: "Gemini 4 Hydrogen" }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(within(lines).getByRole("button", { name: "Gemini Helium" }))
+    await waitFor(() => expect(last()).toEqual({ method: "PUT", path: "/api/agy-line", body: { line: "gemini-helium" } }))
+  })
+
+  it("says when the chosen Antigravity line is no longer offered", async () => {
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: "gemini-neon", inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"] }] }
+    await open("/setup")
+    expect(await screen.findByText(/Gemini Neon is no longer offered/)).toBeTruthy()
   })
 
   it("asks before a test prompt, because it spends quota", async () => {

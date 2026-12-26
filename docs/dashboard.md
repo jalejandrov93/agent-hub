@@ -135,6 +135,7 @@ read-only from there — see Install for the build step.
 | `/api/metrics` | GET | — | Same rows as `agents_metrics`; `?groupBy=agent,model,mode,taskType` |
 | `/api/providers` | GET | — | Snapshot of agys profiles, quota buckets, mode, source, and selected profile |
 | `/api/providers/mode` | POST | `{mode: 'off'\|'profile'\|'auto', profile?}` | Switch agys mode (persisted to `agys-mode.json`; invalidates sync profile cache) |
+| `/api/agy-line` | GET, PUT | `{line}` (PUT) | `{catalogAvailable, lines: [{id, efforts}], chosen, inUse}`: the Antigravity line every agy task uses (persisted to `model-policy.json`); `line: null` goes back to the pinned one |
 | `/api/execution-graph` | GET | — | Lineage DAG of executions across workflows; `?rootExecutionId=` filters to subtree |
 | `/api/proposals` | GET | — | `{proposals}` |
 | `/api/proposals/refresh` | POST | — | Recompute proposals from current metrics and store new pending ones |

@@ -6,6 +6,7 @@
 import type { z } from "zod"
 import type {
   AgentStatusRow,
+  AgyLineResponse,
   ModelPolicyModel,
   ModelPolicyResponse,
   JobRecord,
@@ -72,6 +73,7 @@ export type LearningT = z.infer<typeof Learning>
 export type LearningInputT = z.infer<typeof LearningInput>
 export type AgysSnapshotResponseT = z.infer<typeof AgysSnapshotResponse>
 export type ModelPolicyModelT = z.infer<typeof ModelPolicyModel>
+export type AgyLineResponseT = z.infer<typeof AgyLineResponse>
 export type ModelPolicyResponseT = z.infer<typeof ModelPolicyResponse>
 export type AgysProfileT = z.infer<typeof AgysProfile>
 export type AgysBucketT = z.infer<typeof AgysBucket>

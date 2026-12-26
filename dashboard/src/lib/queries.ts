@@ -136,6 +136,21 @@ export function useModelPolicyQuery(agent = "opencode") {
   return useQuery({ queryKey: qk.modelPolicy(agent), queryFn: () => api.getModelPolicy(agent) })
 }
 
+export function useAgyLineQuery() {
+  return useQuery({ queryKey: qk.agyLine, queryFn: api.getAgyLine })
+}
+
+export function useSetAgyLineMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: api.setAgyLine,
+    onSuccess: (view) => {
+      queryClient.setQueryData(qk.agyLine, view)
+      return Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+    },
+  })
+}
+
 type DecisionInput = Parameters<typeof api.setModelDecision>[0]
 
 const showDecision = (queryClient: QueryClient, { agent, model, allowed }: DecisionInput) =>

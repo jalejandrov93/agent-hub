@@ -3,6 +3,7 @@ import { route as defaultRoute, DELEGATION_MAP, EXPLICIT_ONLY_PAIRS, knownTaskTy
 import { MODEL_REGISTRY } from '../config.mjs'
 import { readDiscovery } from '../discovery.mjs'
 import { effectiveTier } from '../catalog.mjs'
+import { applyAgyLine } from '../agy-line.mjs'
 import { findSuccessor, hasGoodCatalog, SUCCESSOR_AGENTS } from '../model-successors.mjs'
 import { runCommand } from '../process.mjs'
 import { fetchUsage } from '../quota/codexbar.mjs'
@@ -30,7 +31,7 @@ export function defaultPairs({ env = process.env } = {}) {
     pairs.push({ agent: c.agent, model: c.model })
   }
   for (const entry of Object.values(DELEGATION_MAP)) {
-    for (const candidate of expandChain(entry.chain, { env }).chain) {
+    for (const candidate of expandChain(applyAgyLine(entry.chain, { env }), { env }).chain) {
       add(candidate)
       add(candidate.parallelWith)
     }

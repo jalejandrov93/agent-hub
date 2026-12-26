@@ -13,6 +13,7 @@ export const qk = {
   activities: (id: string) => ["activities", id] as const,
   tools: ["tools"] as const,
   providers: ["providers"] as const,
+  agyLine: ["agy-line"] as const,
   modelPolicy: (agent: string) => ["model-policy", agent] as const,
   providersMode: ["providers", "mode"] as const,
 }

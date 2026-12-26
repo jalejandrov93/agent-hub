@@ -39,6 +39,7 @@ import { keyForAccount } from './cloud/credentials.mjs'
 import { stdoutPath } from './jobstore.mjs'
 import * as defaultClient from './cloud/jules/client.mjs'
 import * as defaultAdapter from './cloud/jules/adapter.mjs'
+import { agyLineView, setAgyLine } from './agy-line.mjs'
 import { agysProfilesSnapshot, setAgysMode } from './providers/agys.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -792,6 +793,18 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
     if (url.pathname === '/api/model-policy/order' && req.method === 'PUT') {
       readJsonBody(req)
         .then((body) => sendJson(res, 200, { order: asBadRequest(() => setModelOrder({ agent: body.agent ?? 'opencode', order: body.order, env })) }))
+        .catch((error) => sendError(res, error))
+      return
+    }
+
+    if (url.pathname === '/api/agy-line' && req.method === 'GET') {
+      sendJson(res, 200, agyLineView({ env }))
+      return
+    }
+
+    if (url.pathname === '/api/agy-line' && req.method === 'PUT') {
+      readJsonBody(req)
+        .then((body) => sendJson(res, 200, asBadRequest(() => setAgyLine({ line: body.line, env }))))
         .catch((error) => sendError(res, error))
       return
     }
