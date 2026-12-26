@@ -28,8 +28,8 @@ test('the view lists the lines that cover every effort the tasks use, and the on
   const { env } = home([...HELIUM, ...HYDROGEN, 'gemini-3.1-pro-low', 'gemini-3.1-pro-high', 'gpt-oss-120b-medium', 'claude-sonnet-4-6'])
   const view = agyLineView({ env })
   assert.deepEqual(view.lines, [
-    { id: 'gemini-helium', efforts: EFFORTS },
-    { id: 'gemini-4-hydrogen', efforts: EFFORTS },
+    { id: 'gemini-helium', efforts: EFFORTS, accounts: null },
+    { id: 'gemini-4-hydrogen', efforts: EFFORTS, accounts: null },
   ])
   assert.equal(view.chosen, null)
   assert.equal(view.inUse, 'gemini-4-hydrogen')

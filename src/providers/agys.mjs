@@ -5,6 +5,7 @@ import { paths } from '../config.mjs'
 import { writeJsonAtomic, readJsonSafe, updateJsonLocked } from '../fsutil.mjs'
 import { listJobs as defaultListJobs } from '../jobstore.mjs'
 import { profileHasBrowser } from './agy-mcp.mjs'
+import { markAccountsWithout } from './agy-accounts.mjs'
 
 /**
  * A job that needs a browser prefers profiles whose agy MCP config has a
@@ -599,7 +600,7 @@ export async function resolveAgyProfile({
       ])
 
       const profiles = Array.isArray(rawProfiles) ? rawProfiles : []
-      const candidates = profiles.map((p) => {
+      const states = profiles.map((p) => {
         const quotaEntry = quotaMap && typeof quotaMap === 'object' ? quotaMap[p.name] : null
         let state = p?.state ?? profileStateFor({ profile: p, quotaEntry, model })
         if (state !== 'exhausted' && state !== 'unavailable' && isProfileExhaustedForModel(p.name, model, safeEnv, now)) {
@@ -607,6 +608,7 @@ export async function resolveAgyProfile({
         }
         return { ...p, state, quotaEntry }
       })
+      const candidates = markAccountsWithout(states, model, safeEnv)
 
       const modelGroup = modelGroupFor(model)
       const { inFlightByProfile, lastAssignedByProfile } = modelGroup
@@ -748,6 +750,9 @@ export function resolveAgyProfileSync({
         cache.set(cacheKey, { failure: false, candidates, expiresAt: now() + SYNC_PROFILE_CACHE_TTL_MS })
       }
     }
+
+    // After the cache, which is shared by every model of the group.
+    candidates = markAccountsWithout(candidates, model, safeEnv)
 
     // `remaining` (0..1, null when unknown) is the account's headroom for
     // this model group; the opt-in quota gate in routing/quota-gate.mjs reads it.

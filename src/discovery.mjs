@@ -4,7 +4,7 @@ import { paths, PREFLIGHT_TTL_MS } from './config.mjs'
 import { writeJsonAtomic, updateJsonLocked } from './fsutil.mjs'
 import { adapterFor } from './adapters/index.mjs'
 import { runCommand } from './process.mjs'
-import { runModelList } from './model-list.mjs'
+import { listAgentModels } from './model-list.mjs'
 import { appendEvent } from './eventlog.mjs'
 import { DELEGATION_MAP, EXPLICIT_ONLY_PAIRS } from './router.mjs'
 import { listProposals } from './proposals.mjs'
@@ -71,11 +71,11 @@ export async function discoverCli(agent, { env = process.env, commandRunner = ru
   }
   const version = (versionResult.stdout || '').trim().split(/\r?\n/)[0] || null
 
-  const modelsResult = await runModelList({ agent, env, commandRunner })
-  if (modelsResult.timedOut) {
+  const { models, profiles, timedOut, empty } = await listAgentModels({ agent, env, commandRunner })
+  if (timedOut) {
     return { agent, cmd: adapter.cmd, binPath, version, models: [], checkedAt, error: 'model list timed out' }
   }
-  if (!modelsResult.stdout) {
+  if (empty) {
     // T4 (opencode-live-catalog): an exit-0, empty-stdout response is NOT a
     // timeout -- it's most often a cold background service (e.g. opencode's
     // server still starting up) that answered fast with nothing. Reporting
@@ -84,8 +84,7 @@ export async function discoverCli(agent, { env = process.env, commandRunner = ru
     return { agent, cmd: adapter.cmd, binPath, version, models: [], checkedAt, error: 'model list empty (service starting?)' }
   }
 
-  const models = adapter.listModels(modelsResult.stdout)
-  const entry = { agent, cmd: adapter.cmd, binPath, version, models, checkedAt, error: null }
+  const entry = { agent, cmd: adapter.cmd, binPath, version, models, ...(profiles ? { profiles } : {}), checkedAt, error: null }
   // copilot's --model allowlist is account-specific; the `help config`
   // catalog documents ids but most are rejected live — never authoritative
   // for account availability (only an L3 ping confirms that).

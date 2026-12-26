@@ -70,6 +70,12 @@ Gemini line still listed. The path of each task also lets you change its Antigra
 those the line offers (`xhigh` for example); an effort the line stops offering goes back to the one
 in this table. New lines and efforts appear after "Check all models" or the next discovery.
 
+With `agys`, accounts can be on different plans. Discovery asks every enabled account for its
+models (`agys run <account> -- models`, three at a time) and joins the lists, so a model one account
+unlocks is offered, and its jobs go only to accounts that have it. With one account pinned, only its
+models count. If all accounts that have the model are out of quota, the job runs on plain `agy`, as
+when every account is out.
+
 Codex is only ever a last fallback, for small bounded tasks: its plan quota is
 limited, and every call carries a baseline of about 17,000 input tokens (its own
 system prompt), even for a one-word reply. Batch questions into one task. Model

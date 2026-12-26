@@ -50,6 +50,7 @@ export function AgyLine() {
             disabled={choose.isPending}
             onChange={(line) => choose.mutate(line, { onError: failed(`Could not change to ${name(line)}`) })}
           />
+          {data.lines.map((l) => (l.accounts ? <p key={l.id} className="note">{name(l.id)} is only on {l.accounts.join(", ")}. Its jobs go there.</p> : null))}
           {retired ? <p className="note">{name(retired)} is no longer offered, so tasks use {name(data.inUse)}.</p> : null}
         </>
       )}

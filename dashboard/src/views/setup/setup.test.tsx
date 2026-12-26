@@ -49,7 +49,7 @@ const fresh = () => ({
   },
   "/api/agy-line": {
     catalogAvailable: true, chosen: null, inUse: "gemini-4-hydrogen",
-    lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"] }, { id: "gemini-4-hydrogen", efforts: ["low", "medium", "high"] }],
+    lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"], accounts: null }, { id: "gemini-4-hydrogen", efforts: ["low", "medium", "high"], accounts: null }],
   },
   "/api/providers": { available: true, source: "setting", mode: "auto", pinnedProfile: null, selected: { name: "work" }, profiles: [account("home", 90), account("work", 20)] },
   "/api/proposals": { proposals: [], unmapped: [], drift: [] },
@@ -148,7 +148,7 @@ describe("Routing", () => {
   })
 
   it("changes how hard Antigravity thinks on one task", async () => {
-    api["/api/agy-line"] = { catalogAvailable: true, chosen: null, inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high", "xhigh"] }] }
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: null, inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high", "xhigh"], accounts: null }] }
     api["/api/routes"] = { tasks: [{ taskType: "ui-test", why: "w", steps: [step("agy", "gemini-helium-high", "now")] }, { taskType: "triage", why: "w", steps: [step("copilot", "auto", "now")] }], removed: [] }
     await open("/setup")
     const efforts = await screen.findByRole("group", { name: "Antigravity effort" })
@@ -159,8 +159,24 @@ describe("Routing", () => {
     await waitFor(() => expect(screen.queryByRole("group", { name: "Antigravity effort" })).toBeNull())
   })
 
+  it("offers a new Antigravity line after checking all models", async () => {
+    await open("/setup")
+    const lines = await screen.findByRole("group", { name: "Antigravity model" })
+    api["/api/agents/refresh"] = { results: [] }
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: null, inUse: "gemini-helium", lines: ["gemini-helium", "gemini-neon"].map((id) => ({ id, efforts: ["low", "medium", "high"], accounts: null })) }
+    fireEvent.click(screen.getByRole("button", { name: "Check all models" }))
+    expect(await within(lines).findByRole("button", { name: "Gemini Neon" })).toBeTruthy()
+  })
+
+  it("says which accounts offer an Antigravity line when not all do", async () => {
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: null, inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"], accounts: null }, { id: "gemini-neon", efforts: ["low", "medium", "high"], accounts: ["work", "home"] }] }
+    await open("/setup")
+    expect(await screen.findByText("Gemini Neon is only on work, home. Its jobs go there.")).toBeTruthy()
+    expect(screen.queryByText(/Gemini Helium is only on/)).toBeNull()
+  })
+
   it("says when the chosen Antigravity line is no longer offered", async () => {
-    api["/api/agy-line"] = { catalogAvailable: true, chosen: "gemini-neon", inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"] }] }
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: "gemini-neon", inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"], accounts: null }] }
     await open("/setup")
     expect(await screen.findByText(/Gemini Neon is no longer offered/)).toBeTruthy()
   })

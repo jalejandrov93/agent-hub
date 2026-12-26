@@ -16,6 +16,7 @@ import { assertWriteScope } from './scratchwrite.mjs'
 import { cancelJob as defaultCancelJob } from './jobrunner.mjs'
 import { resolveHarness, normalizeWaitMode } from './harness/registry.mjs'
 import { resolveAgyProfile, listAgysProfiles, isAgysAvailable } from './providers/agys.mjs'
+import { accountHasModel } from './providers/agy-accounts.mjs'
 import { requirementsFor } from './capabilities.mjs'
 import { getDb, reserveDispatchKey, releaseDispatchReservation } from './storage/index.mjs'
 
@@ -1002,7 +1003,9 @@ export async function dispatch({
           // primary falling back to a claude candidate) must re-resolve
           // instead of reusing the other group's profile.
           const memoKey = `${candidate.agent}:${modelGroupFor(candidate.model) ?? 'unknown'}`
-          if (!profileMemo.has(memoKey)) {
+          // The account in the memo may be on a plan without this candidate's model.
+          const kept = profileMemo.get(memoKey)
+          if (!kept || (kept.profile && !accountHasModel(kept.profile, candidate.model, env))) {
             try {
               // reserve:true — this pick is actually about to start a job, so
               // it must reserve a same-tick load slot (T2 burst spreading);
