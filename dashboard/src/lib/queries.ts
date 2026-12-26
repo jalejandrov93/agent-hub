@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import * as api from "./api"
 import { qk } from "./query-keys"
-import type { LearningInputT, CloudAccountPatch, CloudSchedulePatch, AgysModeInput, ConfigResponseT, ModelPolicyResponseT, RoutesResponseT } from './types'
+import type { LearningInputT, CloudAccountPatch, CloudSchedulePatch, AgyLineResponseT, AgysModeInput, ConfigResponseT, ModelPolicyResponseT, RoutesResponseT } from './types'
 
 const STATE_REFETCH_INTERVAL_MS = 15000
 /** The hub caches quota readings for 5 minutes, so asking more often returns the same answer. */
@@ -140,16 +140,23 @@ export function useAgyLineQuery() {
   return useQuery({ queryKey: qk.agyLine, queryFn: api.getAgyLine })
 }
 
-export function useSetAgyLineMutation() {
+/** The models a choice brings in were never checked: check them, or Antigravity would look down. */
+function useAgyMutation<Input>(mutationFn: (input: Input) => Promise<AgyLineResponseT>) {
   const queryClient = useQueryClient()
+  const refreshRoutes = () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   return useMutation({
-    mutationFn: api.setAgyLine,
+    mutationFn,
     onSuccess: (view) => {
       queryClient.setQueryData(qk.agyLine, view)
-      return Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+      // The choice is saved already, so a failed check only leaves the old readings.
+      void api.refreshAgents({ agent: "agy" }).then(refreshRoutes, () => {})
+      return refreshRoutes()
     },
   })
 }
+
+export const useSetAgyLineMutation = () => useAgyMutation(api.setAgyLine)
+export const useSetAgyEffortMutation = () => useAgyMutation(api.setAgyEffort)
 
 type DecisionInput = Parameters<typeof api.setModelDecision>[0]
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { paths } from './config.mjs'
 import { updateJsonLocked } from './fsutil.mjs'
+import { EFFORT_SUFFIXES } from './model-gaps.mjs'
 import { readModelPolicy } from './model-policy.mjs'
 import { findSuccessor, hasGoodCatalog } from './model-successors.mjs'
 
@@ -8,16 +9,16 @@ import { findSuccessor, hasGoodCatalog } from './model-successors.mjs'
  * Which Antigravity model line the tasks use. DELEGATION_MAP pins one line
  * (`gemini-4-hydrogen`) at the effort each task needs; Google replaces lines
  * under new names (`gemini-helium`), which no version rule can connect. So the
- * user picks the line in the dashboard and every task keeps its effort.
+ * user picks the line in the dashboard, and can change the effort of a task.
  *
- * Stored as { "agy": { "line": "<line id>" } } in model-policy.json.
+ * Stored in model-policy.json as
+ *   { "agy": { "line": "<line id>", "efforts": { "<task type>": "<effort>" } } }
  */
 export const DEFAULT_AGY_LINE = 'gemini-4-hydrogen'
 
 /** The efforts DELEGATION_MAP asks for: a line without one of them cannot take every task. */
 const TASK_EFFORTS = ['low', 'medium', 'high']
-const EFFORTS = [...TASK_EFFORTS, 'xhigh']
-const MODEL_ID = new RegExp(`^(.+)-(${EFFORTS.join('|')})$`)
+const MODEL_ID = new RegExp(`^(.+)-(${EFFORT_SUFFIXES.join('|')})$`)
 
 /** discovery.json read directly: discovery.mjs imports this module. */
 function readAgyCatalog(env) {
@@ -38,7 +39,7 @@ function linesOf(row) {
   }
   return [...efforts]
     .filter(([, has]) => TASK_EFFORTS.every((effort) => has.includes(effort)))
-    .map(([id, has]) => ({ id, efforts: EFFORTS.filter((effort) => has.includes(effort)) }))
+    .map(([id, has]) => ({ id, efforts: EFFORT_SUFFIXES.filter((effort) => has.includes(effort)) }))
 }
 
 const chosenLine = (env) => {
@@ -61,13 +62,23 @@ function lineInUse(row, chosen) {
   return lines.find((id) => id.startsWith('gemini-')) ?? DEFAULT_AGY_LINE
 }
 
-/** `chain` with every step of the pinned line moved to the line in use, at the same effort. */
-export function applyAgyLine(chain, { env = process.env } = {}) {
-  const line = lineInUse(readAgyCatalog(env), chosenLine(env))
-  if (line === DEFAULT_AGY_LINE) return chain
+/** The user's effort for one task, or null when there is none or the line does not offer it. */
+function chosenEffort(row, line, taskType, env) {
+  const effort = readModelPolicy(env).agy?.efforts?.[taskType]
+  if (typeof effort !== 'string') return null
+  if (!hasGoodCatalog(row)) return effort
+  return linesOf(row).find(({ id }) => id === line)?.efforts.includes(effort) ? effort : null
+}
+
+/** `chain` with every step of the pinned line moved to the line in use, at the task's effort. */
+export function applyAgyLine(chain, { taskType, env = process.env }) {
+  const row = readAgyCatalog(env)
+  const line = lineInUse(row, chosenLine(env))
+  const own = chosenEffort(row, line, taskType, env)
+  if (line === DEFAULT_AGY_LINE && !own) return chain
   const move = (step) => {
     const [, from, effort] = (step?.agent === 'agy' && String(step.model).match(MODEL_ID)) || []
-    return from === DEFAULT_AGY_LINE ? { ...step, model: `${line}-${effort}` } : step
+    return from === DEFAULT_AGY_LINE ? { ...step, model: `${line}-${own ?? effort}` } : step
   }
   return chain.map((step) => (step.parallelWith ? { ...move(step), parallelWith: move(step.parallelWith) } : move(step)))
 }
@@ -84,12 +95,25 @@ export function setAgyLine({ line, env = process.env }) {
   if (line !== null && !linesOf(readAgyCatalog(env)).some(({ id }) => id === line)) {
     throw new Error(`agy does not list the line "${line}" at every effort the tasks use`)
   }
+  save(env, () => ({ line }))
+  return agyLineView({ env })
+}
+
+/** Choose the effort one task uses, from those the line in use offers. */
+export function setAgyEffort({ taskType, effort, env = process.env }) {
+  const { inUse, lines } = agyLineView({ env })
+  if (!lines.find(({ id }) => id === inUse)?.efforts.includes(effort)) throw new Error(`${inUse} does not offer the effort "${effort}"`)
+  save(env, (agy) => ({ efforts: { ...(agy.efforts ?? {}), [taskType]: effort } }))
+  return agyLineView({ env })
+}
+
+function save(env, change) {
   updateJsonLocked(
     paths(env).modelPolicyFile,
     (policy) => {
-      policy.agy = { ...(policy.agy ?? {}), line }
+      const agy = policy.agy ?? {}
+      policy.agy = { ...agy, ...change(agy) }
     },
     { defaultValue: {} }
   )
-  return agyLineView({ env })
 }

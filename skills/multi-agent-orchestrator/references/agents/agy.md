@@ -64,8 +64,8 @@ catalog moves over time. Start at `low`, and escalate only when `low` answers
 `INSUFFICIENT_EVIDENCE` or returns a provably wrong answer.
 
 The user picks the Gemini line in the dashboard (Setup → Routing), so `route()` may answer
-`gemini-helium-*` where this table says `gemini-4-hydrogen-*`: same efforts, same uses. Use the
-line `route()` returns.
+`gemini-helium-*` where this table says `gemini-4-hydrogen-*`: same efforts, same uses. The
+user can also raise a task to `-xhigh`. Use the model `route()` returns.
 
 | Model | Tier | Use it for |
 |---|---|---|

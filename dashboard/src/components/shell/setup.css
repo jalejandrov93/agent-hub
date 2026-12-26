@@ -86,6 +86,8 @@
 /* ---------- routing ---------- */
 .pages {
   .route { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 10px 32px; align-items: center; min-height: 98px; margin-bottom: 22px; padding: 16px 18px; border-radius: 10px; background: var(--plane); }
+  .agy-effort { display: grid; gap: 4px; margin-top: 10px; }
+  .agy-effort .seg { background: var(--bg); }
   .route ol { display: flex; flex-wrap: wrap; gap: 10px 8px; }
   .route li { display: flex; align-items: center; gap: 8px; }
   .route li + li::before { content: ""; width: 22px; border-top: 2px dotted var(--dim); }

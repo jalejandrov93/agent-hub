@@ -66,7 +66,9 @@ The `gemini-4-hydrogen-*` steps are the default Antigravity **line**. Setup → 
 Antigravity model lists the lines `agy models` offers at every effort the tasks use (for example
 `gemini-helium`); the one you pick takes all of those steps, each at its own effort. If agy
 retires the chosen line, tasks go back to the default one, and if that is gone too, to the first
-Gemini line still listed. New lines appear after "Check all models" or the next discovery.
+Gemini line still listed. The path of each task also lets you change its Antigravity effort, among
+those the line offers (`xhigh` for example); an effort the line stops offering goes back to the one
+in this table. New lines and efforts appear after "Check all models" or the next discovery.
 
 Codex is only ever a last fallback, for small bounded tasks: its plan quota is
 limited, and every call carries a baseline of about 17,000 input tokens (its own

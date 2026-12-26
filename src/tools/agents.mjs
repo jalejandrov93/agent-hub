@@ -30,8 +30,8 @@ export function defaultPairs({ env = process.env } = {}) {
     seen.add(key)
     pairs.push({ agent: c.agent, model: c.model })
   }
-  for (const entry of Object.values(DELEGATION_MAP)) {
-    for (const candidate of expandChain(applyAgyLine(entry.chain, { env }), { env }).chain) {
+  for (const [taskType, entry] of Object.entries(DELEGATION_MAP)) {
+    for (const candidate of expandChain(applyAgyLine(entry.chain, { taskType, env }), { env }).chain) {
       add(candidate)
       add(candidate.parallelWith)
     }

@@ -16,7 +16,7 @@ function home(models, extra = {}) {
   return { dir, env: { ...process.env, AGENT_HUB_HOME: dir } }
 }
 
-const { agyLineView, setAgyLine } = await import('../src/agy-line.mjs')
+const { agyLineView, setAgyEffort, setAgyLine } = await import('../src/agy-line.mjs')
 const { resolveChain, route } = await import('../src/router.mjs')
 const { defaultPairs } = await import('../src/tools/agents.mjs')
 const { pruneCacheForMap } = await import('../src/discovery.mjs')
@@ -109,4 +109,31 @@ test('the chosen line is the one checked, and its checks survive the cache prune
   fs.writeFileSync(cache, JSON.stringify({ 'agy:gemini-helium-low': { status: 'ready' }, 'agy:gemini-4-hydrogen-low': { status: 'ready' } }))
   pruneCacheForMap(env)
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(cache, 'utf8'))), ['agy:gemini-helium-low'])
+})
+
+test('a task can use another effort of the line, and only that task changes', () => {
+  const { dir, env } = home([...HELIUM, ...HYDROGEN])
+  setAgyEffort({ taskType: 'ui-test', effort: 'xhigh', env })
+  assert.equal(agyModels('ui-test', env)[0], 'gemini-4-hydrogen-xhigh')
+  assert.equal(agyModels('call-chain-trace', env)[0], 'gemini-4-hydrogen-high')
+  setAgyLine({ line: 'gemini-helium', env })
+  assert.equal(agyModels('ui-test', env)[0], 'gemini-helium-xhigh')
+  assert.ok(defaultPairs({ env }).some((p) => p.model === 'gemini-helium-xhigh'))
+  const cache = path.join(dir, 'preflight-cache.json')
+  fs.writeFileSync(cache, JSON.stringify({ 'agy:gemini-helium-xhigh': { status: 'ready' } }))
+  assert.equal(pruneCacheForMap(env).remaining, 1)
+})
+
+test('an effort the line in use does not offer is refused, and a stored one gives way to the pinned effort', () => {
+  const { dir, env } = home([...HELIUM, ...HYDROGEN])
+  assert.throws(() => setAgyEffort({ taskType: 'ui-test', effort: 'max', env }), /does not offer the effort "max"/)
+  setAgyEffort({ taskType: 'ui-test', effort: 'xhigh', env })
+  const models = HYDROGEN.filter((id) => !id.endsWith('xhigh')).map((id) => ({ id }))
+  fs.writeFileSync(path.join(dir, 'discovery.json'), JSON.stringify({ agy: { models, error: null } }))
+  assert.equal(agyModels('ui-test', env)[0], 'gemini-4-hydrogen-high')
+})
+
+test('an effort agy adds later is offered as soon as it lists it', () => {
+  const { env } = home([...HELIUM, 'gemini-helium-max'])
+  assert.deepEqual(agyLineView({ env }).lines[0].efforts, [...EFFORTS, 'max'])
 })

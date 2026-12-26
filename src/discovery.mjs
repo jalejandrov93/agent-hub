@@ -181,8 +181,8 @@ export async function runDiscovery({ agents = KNOWN_AGENTS, env = process.env, c
  */
 function validPairKeys(env = process.env) {
   const keys = new Set()
-  for (const entry of Object.values(DELEGATION_MAP)) {
-    for (const candidate of expandChain(applyAgyLine(entry.chain, { env }), { env }).chain) {
+  for (const [taskType, entry] of Object.entries(DELEGATION_MAP)) {
+    for (const candidate of expandChain(applyAgyLine(entry.chain, { taskType, env }), { env }).chain) {
       if (candidate.agent !== 'claude') keys.add(`${candidate.agent}:${candidate.model}`)
       if (candidate.parallelWith && candidate.parallelWith.agent !== 'claude') {
         keys.add(`${candidate.parallelWith.agent}:${candidate.parallelWith.model}`)

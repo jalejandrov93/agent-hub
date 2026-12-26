@@ -25,6 +25,9 @@ const spaced = (id: string) => id.replaceAll(/[-_]/g, " ")
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export const taskName = (id: string) => TASKS[id]?.[0] ?? capital(spaced(id))
 
+/** agy writes this effort "XHigh". */
+export const effortName = (id: string) => (id === "xhigh" ? "XHigh" : capital(id))
+
 /** "gemini-4-hydrogen-high" reads "Gemini 4 Hydrogen High"; OpenCode ids stay as its catalog spells them. */
 export function modelName(agent: string, model: string): string {
   if (model === "@free") return "Free models"
@@ -33,7 +36,7 @@ export function modelName(agent: string, model: string): string {
   if (model === "auto" || model === "default") return `${providerName(agent)} ${model}`
   if (agent === "opencode") return id
   if (agent === "claude") return `Claude ${capital(model)}`
-  return id.split("-").map(capital).join(" ").replaceAll(/(\d) (?=\d)/g, "$1.")
+  return id.split("-").map(effortName).join(" ").replaceAll(/(\d) (?=\d)/g, "$1.")
 }
 
 const REASONS: Record<string, string> = {

@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Setup → Routing lets you choose the Antigravity model line (for example
   Gemini Helium instead of Gemini 4 Hydrogen) from what `agy models` lists.
-  Every task keeps its effort, and a retired line no longer leaves tasks
-  without Antigravity.
+  Every task keeps its effort unless you change it in the task's path, where
+  `xhigh` is now available. A retired line no longer leaves tasks without
+  Antigravity.
 
 ### Changed
 

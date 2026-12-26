@@ -206,6 +206,10 @@ export function setAgyLine(line: string): Promise<AgyLineResponseT> {
   return fetchJson(AgyLineResponse, "/api/agy-line", writeInit("PUT", { line }))
 }
 
+export function setAgyEffort(params: { taskType: string; effort: string }): Promise<AgyLineResponseT> {
+  return fetchJson(AgyLineResponse, "/api/agy-line/effort", writeInit("PUT", params))
+}
+
 export function setModelDecision(params: { agent: string; model: string; allowed: boolean }): Promise<unknown> {
   return fetchJson(z.unknown(), "/api/model-policy", writeInit("POST", params))
 }

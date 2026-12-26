@@ -128,5 +128,12 @@ test('/api/agy-line lists the agy lines, stores a choice and refuses one agy doe
     assert.equal((await request(port, '/api/agy-line', { method: 'PUT', data: { line: 'gemini-neon' } })).status, 400)
     assert.equal((await request(port, '/api/agy-line', { method: 'PUT', data: {} })).status, 400)
     assert.equal((await request(port, '/api/agy-line')).body.chosen, 'gemini-helium')
+
+    const effort = (data) => request(port, '/api/agy-line/effort', { method: 'PUT', data })
+    assert.equal((await effort({ taskType: 'recon', effort: 'high' })).status, 200)
+    const { tasks } = (await request(port, '/api/routes')).body
+    assert.equal(tasks.find((t) => t.taskType === 'recon').steps[0].model, 'gemini-helium-high')
+    assert.equal((await effort({ taskType: 'recon', effort: 'max' })).status, 400)
+    assert.equal((await effort({ taskType: 'nope', effort: 'high' })).status, 400)
   })
 })

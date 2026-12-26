@@ -32,7 +32,8 @@ const CODEX_GATED_TASK_TYPES = new Set(['triage', 'mechanical-edit'])
  * in the dashboard (model-policy.mjs expandChain).
  *
  * agy steps pin one Gemini line; route() moves them to the line the user chose
- * in the dashboard, at the same effort (agy-line.mjs).
+ * in the dashboard, at the effort shown here unless the user changed it for
+ * that task (agy-line.mjs).
  */
 export const DELEGATION_MAP = {
   recon: {
@@ -259,7 +260,7 @@ export function resolveChain(taskType, env = process.env) {
   const overrides = readOverrides(env)
   const held = (agent, model) => overrides[overrideKey(agent, model)]?.hold === true
   // Holds and removals are for the models that would really run, so the line goes first.
-  const declared = withoutRemoved(applyAgyLine(applied ? applied.chain : effective, { env }), overrides)
+  const declared = withoutRemoved(applyAgyLine(applied ? applied.chain : effective, { taskType, env }), overrides)
   // Pinned ids that vanished from their CLI's live catalog are swapped for
   // the discovered successor (src/model-successors.mjs) AFTER ordering, so
   // the substitute takes the vanished candidate's exact slot in the chain.
@@ -285,7 +286,7 @@ export function resolveChain(taskType, env = process.env) {
     applied,
     substitutions: substitutions.filter(({ agent, to }) => overrides[overrideKey(agent, to)]?.removed !== true),
     // Every model this task would use if none were removed, successors included.
-    named: [...applyAgyLine(effective, { env }), ...substituted].flatMap((step) => [step, step.parallelWith]).filter(Boolean).map(({ agent, model }) => overrideKey(agent, model)),
+    named: [...applyAgyLine(effective, { taskType, env }), ...substituted].flatMap((step) => [step, step.parallelWith]).filter(Boolean).map(({ agent, model }) => overrideKey(agent, model)),
   }
 }
 
