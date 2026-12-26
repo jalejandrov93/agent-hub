@@ -214,6 +214,8 @@ export type LiveJob = {
   usual: number | null
   /** Ms without output once past the quiet threshold, else null. */
   quietFor: number | null
+  /** Halfway to the quiet threshold: not a problem yet. */
+  slow: boolean
   lastOutput: number | null
 }
 
@@ -251,6 +253,7 @@ export function liveJobs(jobs: Job[], rows: MetricsRowT[], now: number, quietMs:
         limit: job.timeoutS ? job.timeoutS * 1000 : null,
         usual: usualMs(job, rows),
         quietFor: silent > quietMs ? silent : null,
+        slow: silent > quietMs / 2,
         lastOutput: last,
       }
     })

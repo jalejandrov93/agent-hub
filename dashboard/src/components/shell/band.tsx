@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { Activity, Moon, RefreshCw, Sun, TriangleAlert } from "lucide-react"
+import { Crew } from "@/components/crew/crew"
 import { attachOverlay, createSky, revealFrom, stage, type SkyJob } from "@/components/fx"
 import { applyTheme, useTheme } from "@/components/theme-provider"
 import { usedShare } from "@/lib/hub"
@@ -23,7 +24,8 @@ const CONNECTION: Record<Connection, string> = {
 type Show = { glyph: string; orbs: SkyJob[]; finished: (id: string) => boolean; ready: boolean; onOpen: (id: string) => void }
 
 /** The particle number and its comets. Decorative: the headline carries the same facts in words. */
-function SkyCanvas({ band, show }: { band: React.RefObject<HTMLElement | null>; show: Show }) {
+function SkyCanvas({ show }: { show: Show }) {
+  const box = React.useRef<HTMLDivElement>(null)
   const canvas = React.useRef<HTMLCanvasElement>(null)
   const tip = React.useRef<HTMLDivElement>(null)
   const open = React.useRef(show.onOpen)
@@ -32,23 +34,23 @@ function SkyCanvas({ band, show }: { band: React.RefObject<HTMLElement | null>; 
   })
 
   React.useEffect(() => {
-    if (!canvas.current || !band.current || !tip.current) return
-    stage.sky = createSky({ canvas: canvas.current, band: band.current, tip: tip.current, onOpen: (id) => open.current(id) })
+    if (!canvas.current || !box.current || !tip.current) return
+    stage.sky = createSky({ canvas: canvas.current, band: box.current, tip: tip.current, onOpen: (id) => open.current(id) })
     return () => {
       stage.sky?.destroy()
       stage.sky = null
     }
-  }, [band])
+  }, [])
 
   React.useEffect(() => {
     if (show.ready) stage.sky?.sync(show.glyph, show.orbs, show.finished)
   }, [show])
 
   return (
-    <>
+    <div ref={box} className="stage">
       <canvas ref={canvas} className="sky" aria-hidden="true" />
       <div ref={tip} className="tip" aria-hidden="true" hidden />
-    </>
+    </div>
   )
 }
 
@@ -125,15 +127,15 @@ export function Band({ setup }: { setup: SetupPath | null }) {
   const waiting = proposals.length + learnings
   const { connection } = useConnection()
   const queryClient = useQueryClient()
-  const band = React.useRef<HTMLElement>(null)
   const overlay = React.useRef<HTMLCanvasElement>(null)
 
   React.useEffect(() => (overlay.current ? attachOverlay(overlay.current) : undefined), [])
 
   return (
     <>
-      <header ref={band} className="hub band" data-tone={words.tone} data-page={setup ? "setup" : "now"}>
-        <SkyCanvas band={band} show={show} />
+      <header className="hub band" data-tone={words.tone} data-page={setup ? "setup" : "now"}>
+        <SkyCanvas show={show} />
+        {setup ? null : <Crew />}
         <div className="wrap">
           <div className="topline">
             <span className="mark"><HubMark /><span>agent-hub</span></span>

@@ -59,6 +59,12 @@ body { background: transparent; overflow-x: clip; }
 .dark .band .only-dark { display: block; }
 .band .brief { display: flex; align-items: center; gap: 7px; font-weight: 600; pointer-events: auto; padding-block: 4px; }
 .band .brief:hover { text-decoration: underline; text-underline-offset: 3px; }
+.band[data-page="now"] { --floor: 124px; min-height: 440px; padding-bottom: calc(var(--floor) + 14px); }
+.band .stage { position: absolute; inset: 0; }
+.band[data-page="now"] .stage { bottom: 100px; }
+/* The crew: limbs and pieces, then floor and tools. */
+.band .crew { position: absolute; inset: auto 0 0; width: 100%; height: 190px; pointer-events: none; color: var(--on); caret-color: #10130e; }
+.piece { flex: none; width: 22px; height: 22px; overflow: visible; fill: var(--dim); stroke: light-dark(#10130e59, transparent); stroke-width: 4; }
 .band .sky { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--dots); caret-color: var(--comet); column-rule-color: var(--alarm); }
 .band .tip { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 10px; border-radius: 7px; background: var(--on); color: var(--band); font-size: 13px; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .band .tip[hidden] { display: none; }
@@ -210,7 +216,9 @@ body { background: transparent; overflow-x: clip; }
 }
 @media (max-width: 860px) {
   .now .cols { grid-template-columns: minmax(0, 1fr); }
-  .band[data-page="now"] { padding-bottom: 236px; }
+  .band[data-page="now"] { --floor: 96px; min-height: 0; padding-bottom: calc(var(--floor) + 204px); }
+  .band[data-page="now"] .stage { bottom: 78px; }
+  .band .crew { height: 150px; }
   .band .verdict, .band .sub { max-width: none; }
   .band .verdict { font-size: 36px; }
 }
