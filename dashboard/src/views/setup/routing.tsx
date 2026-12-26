@@ -6,6 +6,7 @@ import { useRefreshAgentsMutation, useRefreshDiscoveryMutation, useRoutesQuery, 
 import { buildBoard, hitBy, type Board, type Model, type Task } from "@/lib/setup"
 import { plural } from "@/lib/hub"
 import { done, failed, Page } from "./parts"
+import { AgyEffort, AgyLine } from "./agy-line"
 import { OpenCodeModels } from "./opencode-models"
 import { Switchboard } from "./switchboard"
 import { useBoard } from "./use-setup-scene"
@@ -16,6 +17,7 @@ function Path({ task }: { task: Task }) {
       <div>
         <h2>{task.name}</h2>
         <p className="dim">{task.why}</p>
+        <AgyEffort task={task} />
       </div>
       <ol>
         {task.steps.map((s) => (
@@ -89,6 +91,7 @@ export function RoutingView() {
         {task ? <Path task={task} /> : null}
         <Switchboard board={board} task={task?.id ?? null} onTask={choose} onOff={setOff} />
       </section>
+      <AgyLine />
       <OpenCodeModels />
     </Page>
   )

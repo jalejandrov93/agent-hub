@@ -16,6 +16,7 @@ describe("names", () => {
   it("reads model ids as words and leaves OpenCode's spelling alone", () => {
     expect(modelName("agy", "claude-opus-4-6-thinking")).toBe("Claude Opus 4.6 Thinking")
     expect(modelName("agy", "gemini-4-hydrogen-high")).toBe("Gemini 4 Hydrogen High")
+    expect(modelName("agy", "gemini-helium-xhigh")).toBe("Gemini Helium XHigh")
     expect(modelName("claude", "haiku")).toBe("Claude Haiku")
     expect(modelName("copilot", "auto")).toBe("Copilot auto")
     expect(modelName("opencode", "opencode-go/kimi-k3.2-flash")).toBe("kimi-k3.2-flash")

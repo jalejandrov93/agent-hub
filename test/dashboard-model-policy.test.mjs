@@ -114,3 +114,26 @@ test('GET /api/config keeps opencode in resolvedBins whatever the process AGENT_
     process.env.AGENT_HUB_HOME = previous
   }
 })
+
+test('/api/agy-line lists the agy lines, stores a choice and refuses one agy does not list', async () => {
+  await withServer(async (port, home) => {
+    const models = ['gemini-helium', 'gemini-4-hydrogen'].flatMap((line) => ['low', 'medium', 'high'].map((effort) => ({ id: `${line}-${effort}` })))
+    fs.writeFileSync(path.join(home, 'discovery.json'), JSON.stringify({ agy: { error: null, models } }))
+    assert.equal((await request(port, '/api/agy-line')).body.inUse, 'gemini-4-hydrogen')
+    const res = await request(port, '/api/agy-line', { method: 'PUT', data: { line: 'gemini-helium' } })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.inUse, 'gemini-helium')
+    const { AgyLineResponse } = await import('../src/schemas.mjs')
+    assert.deepEqual(AgyLineResponse.parse(res.body), res.body)
+    assert.equal((await request(port, '/api/agy-line', { method: 'PUT', data: { line: 'gemini-neon' } })).status, 400)
+    assert.equal((await request(port, '/api/agy-line', { method: 'PUT', data: {} })).status, 400)
+    assert.equal((await request(port, '/api/agy-line')).body.chosen, 'gemini-helium')
+
+    const effort = (data) => request(port, '/api/agy-line/effort', { method: 'PUT', data })
+    assert.equal((await effort({ taskType: 'recon', effort: 'high' })).status, 200)
+    const { tasks } = (await request(port, '/api/routes')).body
+    assert.equal(tasks.find((t) => t.taskType === 'recon').steps[0].model, 'gemini-helium-high')
+    assert.equal((await effort({ taskType: 'recon', effort: 'max' })).status, 400)
+    assert.equal((await effort({ taskType: 'nope', effort: 'high' })).status, 400)
+  })
+})

@@ -27,6 +27,7 @@ import {
   AgentsQuotaResponse,
   McpToolsResponse,
   AgysSnapshotResponse,
+  AgyLineResponse,
   ModelPolicyResponse,
   DiffStatsResponse,
   RoutesResponse,
@@ -37,6 +38,7 @@ import type {
   MetricsResponseT,
   AgentsQuotaResponseT,
   AgysSnapshotResponseT,
+  AgyLineResponseT,
   ModelPolicyResponseT,
   ProposalT,
   ProposalsResponseT,
@@ -194,6 +196,18 @@ export function setOverride(params: {
 
 export function getModelPolicy(agent = "opencode"): Promise<ModelPolicyResponseT> {
   return fetchJson(ModelPolicyResponse, `/api/model-policy?agent=${encodeURIComponent(agent)}`)
+}
+
+export function getAgyLine(): Promise<AgyLineResponseT> {
+  return fetchJson(AgyLineResponse, "/api/agy-line")
+}
+
+export function setAgyLine(line: string): Promise<AgyLineResponseT> {
+  return fetchJson(AgyLineResponse, "/api/agy-line", writeInit("PUT", { line }))
+}
+
+export function setAgyEffort(params: { taskType: string; effort: string }): Promise<AgyLineResponseT> {
+  return fetchJson(AgyLineResponse, "/api/agy-line/effort", writeInit("PUT", params))
 }
 
 export function setModelDecision(params: { agent: string; model: string; allowed: boolean }): Promise<unknown> {

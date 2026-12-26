@@ -16,7 +16,7 @@ const ELIGIBLE_AGENTS = ['agy', 'opencode']
 // Reasoning-effort suffixes recognized as a trailing "-<effort>" token. Order
 // matters only in that longer/more specific tokens should not be shadowed by
 // shorter ones, but none here are prefixes of each other.
-const EFFORT_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'max']
+export const EFFORT_SUFFIXES = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 
 // A trailing "-YYYYMMDD" snapshot date (e.g. claude-sonnet-4-20250514).
 const SNAPSHOT_DATE = /-((?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))$/

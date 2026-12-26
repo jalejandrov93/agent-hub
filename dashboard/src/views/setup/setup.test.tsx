@@ -47,6 +47,10 @@ const fresh = () => ({
       { id: "opencode-go/kimi", pool: "go", allowed: true, source: "user", isNew: false },
     ],
   },
+  "/api/agy-line": {
+    catalogAvailable: true, chosen: null, inUse: "gemini-4-hydrogen",
+    lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"] }, { id: "gemini-4-hydrogen", efforts: ["low", "medium", "high"] }],
+  },
   "/api/providers": { available: true, source: "setting", mode: "auto", pinnedProfile: null, selected: { name: "work" }, profiles: [account("home", 90), account("work", 20)] },
   "/api/proposals": { proposals: [], unmapped: [], drift: [] },
   "/api/learnings": { learnings: [] },
@@ -129,6 +133,36 @@ describe("Routing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "glm-free" }))
     await waitFor(() => expect(screen.getByRole("button", { name: "glm-free" }).getAttribute("aria-pressed")).toBe("false"))
+  })
+
+  it("moves the Antigravity tasks to another line", async () => {
+    await open("/setup")
+    const lines = await screen.findByRole("group", { name: "Antigravity model" })
+    expect(within(lines).getByRole("button", { name: "Gemini 4 Hydrogen" }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(within(lines).getByRole("button", { name: "Gemini Helium" }))
+    await waitFor(() => expect(sent).toEqual([
+      { method: "PUT", path: "/api/agy-line", body: { line: "gemini-helium" } },
+      // The hub has never checked the new models, and would show Antigravity as down.
+      { method: "POST", path: "/api/agents/refresh", body: { agent: "agy" } },
+    ]))
+  })
+
+  it("changes how hard Antigravity thinks on one task", async () => {
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: null, inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high", "xhigh"] }] }
+    api["/api/routes"] = { tasks: [{ taskType: "ui-test", why: "w", steps: [step("agy", "gemini-helium-high", "now")] }, { taskType: "triage", why: "w", steps: [step("copilot", "auto", "now")] }], removed: [] }
+    await open("/setup")
+    const efforts = await screen.findByRole("group", { name: "Antigravity effort" })
+    expect(within(efforts).getByRole("button", { name: "High" }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(within(efforts).getByRole("button", { name: "XHigh" }))
+    await waitFor(() => expect(sent).toContainEqual({ method: "PUT", path: "/api/agy-line/effort", body: { taskType: "ui-test", effort: "xhigh" } }))
+    fireEvent.click(screen.getByRole("button", { name: /^Triage/ }))
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Antigravity effort" })).toBeNull())
+  })
+
+  it("says when the chosen Antigravity line is no longer offered", async () => {
+    api["/api/agy-line"] = { catalogAvailable: true, chosen: "gemini-neon", inUse: "gemini-helium", lines: [{ id: "gemini-helium", efforts: ["low", "medium", "high"] }] }
+    await open("/setup")
+    expect(await screen.findByText(/Gemini Neon is no longer offered/)).toBeTruthy()
   })
 
   it("asks before a test prompt, because it spends quota", async () => {

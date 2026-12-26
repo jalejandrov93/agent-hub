@@ -1267,6 +1267,14 @@ export const ModelPolicyResponse = z.object({
   models: z.array(ModelPolicyModel),
 })
 
+// GET /api/agy-line (src/agy-line.mjs agyLineView).
+export const AgyLineResponse = z.object({
+  catalogAvailable: z.boolean(),
+  lines: z.array(z.object({ id: z.string(), efforts: z.array(z.string()) })),
+  chosen: z.string().nullable(),
+  inUse: z.string(),
+})
+
 export const AgysSnapshotResponse = z
   .object({
     available: z.boolean(),
