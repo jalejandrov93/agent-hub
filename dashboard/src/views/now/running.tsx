@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Piece } from "@/components/crew/crew"
 import { calm, dust, sparks, stage, tipOf } from "@/components/fx"
 import { JobDetail } from "@/components/job/JobDetail"
 import { HoldButton } from "@/components/reactbits/HoldButton"
@@ -82,7 +83,8 @@ function JobRow({ job, i, max }: { job: LiveJob; i: number; max: number }) {
   return (
     <article className={`job ${job.queued ? "queued" : ""} ${job.quietFor !== null ? "stuck" : ""}`} data-row={job.id} style={{ "--i": i } as React.CSSProperties}>
       <div className="row" onPointerMove={light} onPointerLeave={() => stage.sky?.hot(null)}>
-        <div>
+        <div className="who">
+          <Piece agent={job.job.agent} />
           <button type="button" className="ttl" onClick={() => toggle(job.id)} aria-expanded={expanded}>{job.title}</button>
           <p className="meta">{[job.project, providerName(job.job.agent)].filter(Boolean).join(" · ")}</p>
         </div>

@@ -15,8 +15,8 @@ function palette(canvas: HTMLCanvasElement): Palette {
 
 const COLOR_EVERY_S = 0.4
 
-/** Returns `wake`, which draws again after a change, and `stop`. */
-export function animate(canvas: HTMLCanvasElement, draw: Draw): { wake: () => void; stop: () => void } {
+/** Returns `wake`, which draws again after a change, and `stop`. `isStill` says when one picture is enough. */
+export function animate(canvas: HTMLCanvasElement, draw: Draw, isStill: () => boolean = calm): { wake: () => void; stop: () => void } {
   const g = canvas.getContext("2d")
   if (!g) return { wake: () => {}, stop: () => {} }
   let seen = true
@@ -38,7 +38,7 @@ export function animate(canvas: HTMLCanvasElement, draw: Draw): { wake: () => vo
   }
   function frame(ms: number) {
     raf = 0
-    const still = calm()
+    const still = isStill()
     const t = ms / 1000
     const dt = Math.min(0.04, Math.max(0, t - last))
     last = t

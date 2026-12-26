@@ -100,6 +100,23 @@ describe("Now", () => {
     await waitFor(() => expect(posts).toEqual(["/api/jobs/j1/cancel"]), { timeout: 3000 })
   })
 
+  it("shows the finished jobs by hour, with what went wrong in words", async () => {
+    const ended = (id: string, min: number, status: string) => job({ jobId: id, title: id, status, finishedAt: ago(min) })
+    state.jobs = [ended("a", 5, "succeeded"), ended("b", 190, "succeeded"), ended("c", 195, "failed"), ended("d", 200, "canceled")]
+    await open("/now")
+    const wall = await screen.findByRole("img", { name: "Jobs finished in each of the last 24 hours. The busiest had 3, 3 h ago." })
+    expect([...wall.children].map((h) => h.children.length)).toEqual([...Array(20).fill(0), 3, 0, 0, 1])
+    expect([...wall.querySelectorAll("i")].map((i) => i.dataset.tone)).toEqual(["stop", "bad", "ok", "ok"])
+    expect(screen.getByText("4 finished, 1 failed. Stripes: failed. Outline: canceled.")).toBeTruthy()
+  })
+
+  it("puts the piece of each agent next to its name, without adding words to it", async () => {
+    await open("/now")
+    const row = (await screen.findByRole("button", { name: "Map the login flow" })).closest("article")
+    expect(row?.querySelector("svg.piece[aria-hidden]")).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 3, name: "Copilot" }).closest("button")?.querySelector("svg.piece[aria-hidden]")).toBeTruthy()
+  })
+
   it("never says all is well when the hub does not answer", async () => {
     failing = true
     await open("/now")

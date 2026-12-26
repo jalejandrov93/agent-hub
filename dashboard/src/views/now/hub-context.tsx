@@ -21,6 +21,8 @@ const MINUTE = 60_000
 export type Hub = {
   now: number
   ready: boolean
+  /** The hub does not answer. */
+  lost: boolean
   verdict: Verdict
   live: LiveJob[]
   done: DoneJob[]
@@ -106,6 +108,7 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
   const value: Hub = {
     now,
     ready: Boolean(state.data),
+    lost: state.isError,
     verdict: headline,
     live,
     done,

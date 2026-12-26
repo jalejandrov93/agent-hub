@@ -59,6 +59,12 @@ body { background: transparent; overflow-x: clip; }
 .dark .band .only-dark { display: block; }
 .band .brief { display: flex; align-items: center; gap: 7px; font-weight: 600; pointer-events: auto; padding-block: 4px; }
 .band .brief:hover { text-decoration: underline; text-underline-offset: 3px; }
+.band[data-page="now"] { --floor: 124px; min-height: 440px; padding-bottom: calc(var(--floor) + 14px); }
+.band .stage { position: absolute; inset: 0; }
+.band[data-page="now"] .stage { bottom: 100px; }
+/* The crew: limbs and pieces, then floor and tools. */
+.band .crew { position: absolute; inset: auto 0 0; width: 100%; height: 190px; pointer-events: none; color: var(--on); caret-color: #10130e; }
+.piece { flex: none; width: 22px; height: 22px; overflow: visible; fill: var(--dim); stroke: light-dark(#10130e59, transparent); stroke-width: 4; }
 .band .sky { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--dots); caret-color: var(--comet); column-rule-color: var(--alarm); }
 .band .tip { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 10px; border-radius: 7px; background: var(--on); color: var(--band); font-size: 13px; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .band .tip[hidden] { display: none; }
@@ -68,6 +74,8 @@ body { background: transparent; overflow-x: clip; }
 .spark-layer { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 @keyframes word { from { opacity: 0; transform: translateY(.5em); filter: blur(10px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); filter: blur(5px); } }
+@keyframes breathe { 50% { transform: scale(1.02, .965); } }
+@keyframes drop { from { transform: translateY(-110px); background: #a3e635; } 60% { background: #a3e635; } }
 @keyframes grow { from { width: 0; } }
 @keyframes drain { to { transform: translateX(-100%); } }
 @keyframes shine { from { left: 0; transform: translateX(-100%); } to { left: 100%; transform: none; } }
@@ -162,6 +170,8 @@ body { background: transparent; overflow-x: clip; }
   .job .ttl::after { content: ""; position: absolute; inset: 0; }
   .job .ttl:focus-visible { outline: 0; }
   .job .ttl:focus-visible::after { outline: 2px solid var(--fill); outline-offset: -2px; border-radius: 6px; }
+  .who { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  .who .piece { grid-row: 1 / 3; }
   .meta { overflow: hidden; font-size: 13px; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
   .lane { position: relative; height: 14px; }
   .lane .cap { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--track); }
@@ -174,15 +184,23 @@ body { background: transparent; overflow-x: clip; }
   .time small { display: block; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--dim); }
 
   .fin { border-top: 1px solid var(--rule); }
-  .fin > button { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) minmax(0, 1fr) 84px 92px; gap: 2px 14px; align-items: center; width: 100%; min-height: 42px; font-size: 14px; }
+  .fin > button { display: grid; grid-template-columns: 18px 18px minmax(0, 1.5fr) minmax(0, 1fr) 84px 92px; gap: 2px 14px; align-items: center; width: 100%; min-height: 42px; font-size: 14px; }
   .fin > button svg { width: 18px; height: 18px; }
+  .wall { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; align-items: end; height: 112px; padding-bottom: 3px; border-bottom: 1px solid var(--rule); overflow: hidden; }
+  .wall > div { display: flex; flex-wrap: wrap-reverse; gap: 2px; }
+  .wall i { box-sizing: border-box; width: calc((100% - (var(--across) - 1) * 2px) / var(--across)); aspect-ratio: 1; border-radius: 23%; background: var(--fill); }
+  .wall [data-tone="bad"] { background: repeating-linear-gradient(135deg, var(--badfill) 0 2px, var(--badtrack) 2px 5px); }
+  .wall [data-tone="stop"] { background: none; border: 1.5px solid var(--dim); }
+  .wall [data-tone="warn"] { background: var(--warntrack); border: 1.5px solid var(--warnfill); }
+  .wall .fresh { animation: drop .5s cubic-bezier(.6, 0, .85, .4) 1.9s backwards; }
+  .hours { display: flex; justify-content: space-between; margin: 5px 0 12px; font-size: 13px; color: var(--dim); }
   .fin > button:hover .t { text-decoration: underline; text-underline-offset: 3px; }
   .fin .t, .fin .r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fin .n { font-size: 13px; color: var(--dim); text-align: end; white-space: nowrap; }
   .fin .r { font-size: 13px; color: var(--dim); }
   .fin .r.bad { color: var(--bad); }
   .fin .r.warn { color: var(--warn); }
-  .fin .detail { padding-inline-start: 32px; }
+  .fin .detail { padding-inline-start: 64px; }
   .allb { margin-top: 10px; }
   .empty { max-width: 62ch; padding-block: 22px; color: var(--dim); }
   .empty b { display: block; font-size: 16px; font-weight: 600; color: var(--ink); }
@@ -210,7 +228,9 @@ body { background: transparent; overflow-x: clip; }
 }
 @media (max-width: 860px) {
   .now .cols { grid-template-columns: minmax(0, 1fr); }
-  .band[data-page="now"] { padding-bottom: 236px; }
+  .band[data-page="now"] { --floor: 96px; min-height: 0; padding-bottom: calc(var(--floor) + 204px); }
+  .band[data-page="now"] .stage { bottom: 78px; }
+  .band .crew { height: 150px; }
   .band .verdict, .band .sub { max-width: none; }
   .band .verdict { font-size: 36px; }
 }
@@ -226,8 +246,9 @@ body { background: transparent; overflow-x: clip; }
   .now .need { grid-template-columns: 18px minmax(0, 1fr); }
   .now .need .acts, .now .need > .more { grid-column: 2; }
   .now .need .acts { margin-top: 6px; }
-  .now .fin > button { grid-template-columns: 18px minmax(0, 1fr) auto; padding-block: 8px; }
-  .now .fin .r { grid-area: 2 / 2; }
+  .now .fin > button { grid-template-columns: 18px 18px minmax(0, 1fr) auto; padding-block: 8px; }
+  .now .fin .r { grid-area: 2 / 3; }
+  .now .wall { height: 64px; gap: 3px; }
   .now .fin .d { display: none; }
   .now .fin .detail { padding-inline-start: 0; }
   .now .job .row { grid-template-columns: minmax(0, 1fr) 96px; padding-block: 12px; }

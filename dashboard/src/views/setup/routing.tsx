@@ -1,3 +1,4 @@
+import * as React from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import * as api from "@/lib/api"
@@ -34,11 +35,12 @@ function Path({ task }: { task: Task }) {
 }
 
 /** Asks every CLI for its models first, then checks each model against that list. */
-function CheckAll() {
+function CheckAll({ onBusy }: { onBusy: (busy: boolean) => void }) {
   const discover = useRefreshDiscoveryMutation()
   const refresh = useRefreshAgentsMutation()
   const busy = discover.isPending || refresh.isPending
   const run = async () => {
+    onBusy(true)
     try {
       await discover.mutateAsync()
       const { results } = await refresh.mutateAsync({})
@@ -47,6 +49,7 @@ function CheckAll() {
     } catch (error) {
       failed("The check did not finish")(error as Error)
     }
+    onBusy(false)
   }
   return <button type="button" className="btn" disabled={busy} onClick={() => void run()}>{busy ? "Checking" : "Check all models"}</button>
 }
@@ -60,6 +63,7 @@ export function RoutingView() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const override = useSetOverrideMutation()
+  const [checking, setChecking] = React.useState(false)
   const agents = useStateQuery().data?.agents ?? []
   const choose = (task: string) => void navigate({ to: "/setup", search: { task }, replace: true, resetScroll: false })
 
@@ -86,10 +90,10 @@ export function RoutingView() {
       <section aria-label="Routes">
         <div className="head">
           <p className="dim">Choose a task to see its path. Turn a model off and its tasks move to the next choice.</p>
-          <CheckAll />
+          <CheckAll onBusy={setChecking} />
         </div>
         {task ? <Path task={task} /> : null}
-        <Switchboard board={board} task={task?.id ?? null} onTask={choose} onOff={setOff} />
+        <Switchboard board={board} task={task?.id ?? null} checking={checking} onTask={choose} onOff={setOff} />
       </section>
       <AgyLine />
       <OpenCodeModels />

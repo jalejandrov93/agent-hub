@@ -10,7 +10,7 @@ import { useClearOverrideMutation, useConfigQuery, useProvidersQuery, useSetOver
 import { modelName, silences, tanksOf } from "@/lib/setup"
 import type { ConfigResponseT, OverrideT } from "@/lib/types"
 import { useHub } from "@/views/now/hub-context"
-import { done, failed, Fold, Head, Page } from "./parts"
+import { done, failed, Fold, Head, Page, Switch } from "./parts"
 
 /** A limit dragged over real readings. The drag follows the axis under the pointer; the keyboard drives the range input. */
 function Dial({ label, value, max, range, ticks, unit, onChange, children }: { label: string; value: number; max: number; range: readonly [number, number]; ticks: number[]; unit: string; onChange: (v: number) => void; children: React.ReactNode }) {
@@ -141,6 +141,19 @@ function Look() {
   )
 }
 
+function Characters() {
+  const { lively } = useAlerts()
+  return (
+    <div className="pref">
+      <div>
+        <h2>Characters</h2>
+        <p>Key and one friend per agent act out what is happening. The page says the same in words.</p>
+      </div>
+      <Switch on={lively} label="Move the characters" onChange={(on) => setAlerts({ lively: on })} />
+    </div>
+  )
+}
+
 /** Everything set by hand, for any model, with a way back. */
 function ByHand({ config }: { config: ConfigResponseT }) {
   const clear = useClearOverrideMutation()
@@ -234,6 +247,7 @@ export function PreferencesView() {
         <Quiet />
         <Low />
         <Look />
+        <Characters />
       </section>
       <section aria-labelledby="system">
         <Head id="system" title="Under the hood" />

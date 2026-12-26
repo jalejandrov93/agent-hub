@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Sitting } from "@/components/crew/crew"
 import { calm, dust, sparkle } from "@/components/fx"
 import { useGlide } from "@/components/fx/use-glide"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
@@ -298,7 +299,8 @@ export function ApprovalsView() {
         {waiting.map((p) => <ProposalCard key={p.id} proposal={p} />)}
         {toReview.map((l) => <LearningCard key={l.id} learning={l} />)}
         {loaded && !waiting.length && !toReview.length ? (
-          <div className="deal">
+          <div className="deal rest">
+            <Sitting kind="key" asleep />
             <div>
               <h3>All answered</h3>
               <p>New suggestions need several finished jobs per model, so they show up as you use the hub.</p>

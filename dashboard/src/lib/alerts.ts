@@ -1,11 +1,11 @@
-/** Personal thresholds for the Now view. Kept in this browser: they change what is highlighted, not what the hub does. */
+/** Personal choices for the Now view. Kept in this browser: they change what is shown, not what the hub does. */
 import * as React from "react"
 
-export type Alerts = { quietMin: number; lowPercent: number }
+export type Alerts = { quietMin: number; lowPercent: number; /** The crew in the band moves. */ lively: boolean }
 
 export const QUIET_RANGE = [3, 30] as const
 export const LOW_RANGE = [0, 80] as const
-const DEFAULTS: Alerts = { quietMin: 10, lowPercent: 20 }
+const DEFAULTS: Alerts = { quietMin: 10, lowPercent: 20, lively: true }
 const KEY = "agent-hub:alerts"
 
 const listeners = new Set<() => void>()
@@ -20,6 +20,7 @@ function read(): Alerts {
     return {
       quietMin: within(saved.quietMin, QUIET_RANGE, DEFAULTS.quietMin),
       lowPercent: within(saved.lowPercent, LOW_RANGE, DEFAULTS.lowPercent),
+      lively: saved.lively !== false,
     }
   } catch {
     return DEFAULTS
