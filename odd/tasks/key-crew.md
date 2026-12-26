@@ -17,13 +17,17 @@ Assumptions: being out of quota is not a failure, so only that agent collapses a
 
 ## Tasks
 
-- [ ] T1 (S1, S2, S3, S4, S7) — rules, drawing, band. Inline.
-- [ ] T2 (S5) — wall and silhouettes. Inline.
-- [ ] T3 (S6, S7) — Setup moments and the Preferences switch. Inline.
-- [ ] T4 — docs, full checks, browser check on real data, performance.
+- [x] T1 (S1, S2, S3, S4, S7) — rules, drawing, band. Inline. Commit 74394aa.
+- [x] T2 (S5) — wall and silhouettes. Inline.
+- [x] T3 (S6, S7) — Setup moments and the Preferences switch. Inline.
+- [x] T4 — docs, full checks, browser check on real data, performance.
 
 ## Log
 
 - L1 (2026-12-26) — User: "integra a Key propon artifact para integrar mas elementos visuales en la UI  y a key la mascota"; then "Me gusta la propuesta pero conservaria el halo o anillos que aparecen sobre el numero me parece que se ve muy novedoso. y haria los personahes mas animados vivos, como realizando actividades, corriendo etc, como estados que los hagan mas vivos, mas no se como que se vea entorno con vida ellos ahi corriendo con cosas jeje"; then "cuando algo falla podrias hacer que miran desde los costados como asustados escondiendosen?"; approved with "si dale".
 - L2 (2026-12-26) — User, while building: "y si se esta acabando la cuota, que se vean agotados al que corresponda. que se vaya viendo como que se esta cansando". Added S4.
 - Engram could not be reached (connection timeout): the mirror of this file is pending.
+- 2026-12-26 — Built. Checks: dashboard 124 pass, types clean, build clean of inline styles. Browser check with sample data and the real CSP: 1280 and 390 px, light and dark, reduced motion, no console errors, no overflow. Quota at 60, 40, 25, 12, 4 and 0% seen one by one.
+- Found while testing: after a passing tiny window size, whoever was walking ended far off the floor. Fixed by keeping them on it; checked by resizing 320, 60, 900 and 1600 px.
+- Cost of the crew: 0.4 ms of script per frame (median, 0.8 at p95), 0 frames when scrolled away, one picture per change when still. Measured in a headless browser, painting not included.
+- Risk: none. Only the dashboard changes; `animate()` gained an optional argument and its other callers keep the same default.

@@ -63,6 +63,16 @@ left", and **Setup** holds everything you change rarely.
   it as a comet whose tail is the share of its time limit already used. The
   headline says the same in words. Effects stop when the tab is hidden and are
   still under reduced motion.
+- **The crew.** Below the number, one character per agent acts out its work:
+  Antigravity runs with a stack, OpenCode pushes a cart, Copilot runs and jumps,
+  Codex builds, Gentle Shell juggles, and Key hands out jobs and takes in the
+  finished ones. New output speeds an agent up and silence slows it down. As its
+  quota goes it carries less, sweats and stops to breathe, and with none left it
+  lies down while the others go on. When a job is stuck, a provider is down or
+  the hub does not answer, they hide and peek from the edges; a job that fails
+  scares them for a few seconds. It repeats what the page says in words, and
+  Preferences can keep it still. Rules: `dashboard/src/lib/crew.ts`; drawing:
+  `dashboard/src/components/crew/`.
 - **Needs you.** Shown only when there is something to decide: quiet jobs,
   providers that cannot take jobs, routing proposals, learnings to review, and
   finished jobs whose changes were kept as a patch. Nothing here deletes work.
@@ -72,7 +82,8 @@ left", and **Setup** holds everything you change rarely.
 - **Running.** All jobs share one time scale: pale bar for the time limit, mark
   for the median time of the same kind of job, stripes for time without output.
   Hold **Cancel** to stop a job. A row expands to its changes, checks and output.
-- **Last 24 hours.** Finished jobs. A failed check or a write that changed
+- **Last 24 hours.** Finished jobs: one piece each on a wall by hour, then the
+  list. A failed check or a write that changed
   nothing is never shown as a plain success.
 
 A job is *quiet* when output it once wrote has stopped for longer than the time
@@ -90,7 +101,7 @@ a click on a comet opens what it stands for.
 | Routing | `#/setup?task=` | Who takes each task now, who comes next and why a step is skipped, exactly as `route()` answers; switch, test prompt, reset and removal per model; the OpenCode models and their order |
 | Accounts | `#/accounts?account=` | Antigravity accounts as tanks filled to the quota left, and how the next one is chosen; Jules accounts, repositories, schedules and sessions |
 | Approvals | `#/approvals` | Routing proposals and warnings (learnings) to answer, each with Undo; warnings in use; models no task uses |
-| Preferences | `#/preferences` | Quiet time, low-quota limit and theme, saved in this browser; under the hood: agent commands, what was changed by hand, failure rules, time limits, tools and paths |
+| Preferences | `#/preferences` | Quiet time, low-quota limit, theme and moving characters, saved in this browser; under the hood: agent commands, what was changed by hand, failure rules, time limits, tools and paths |
 
 - **Turning a model off** writes a hold, and its tasks move to the next choice.
   The free and Go pools of OpenCode have one switch each.

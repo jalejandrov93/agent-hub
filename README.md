@@ -287,7 +287,7 @@ node bin/agent-hub dashboard
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-now-dark.png">
-  <img src="docs/assets/dashboard-now-light.png" alt="Now: three jobs running, quota left per provider and the last 24 hours">
+  <img src="docs/assets/dashboard-now-light.png" alt="Now: three jobs running with their characters at work, quota left per provider and the last 24 hours">
 </picture>
 
 It has two places:
