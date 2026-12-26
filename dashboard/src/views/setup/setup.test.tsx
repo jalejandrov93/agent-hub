@@ -57,9 +57,6 @@ const fresh = () => ({
   "/api/tools": { tools: [] },
   "/api/quota": { agents: [] },
   "/api/metrics": { generatedAt: now, groupBy: [], rows: [] },
-  "/api/accounts": { policy: "round_robin", accounts: [] },
-  "/api/schedules": { schedules: [] },
-  "/api/cloud/sessions": { sessions: [] },
 })
 
 const learning = (x: object = {}) => ({ id: "l1", text: "Run the linter first", agent: null, model: null, taskType: "recon", kind: "gotcha", status: "pending", source: "mcp", sourceJobId: null, createdAt: now, decidedAt: null, ...x })
