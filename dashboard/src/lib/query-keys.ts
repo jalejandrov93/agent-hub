@@ -8,6 +8,7 @@ export const qk = {
   learnings: ["learnings"] as const,
   tools: ["tools"] as const,
   providers: ["providers"] as const,
+  quota: ["quota"] as const,
   agyLine: ["agy-line"] as const,
   modelPolicy: (agent: string) => ["model-policy", agent] as const,
   providersMode: ["providers", "mode"] as const,

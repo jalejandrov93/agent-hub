@@ -43,7 +43,7 @@ export function scheduleQuotaWarmup({ env = process.env, fetchUsageFn = fetchUsa
 
   setImmediate(() => {
     const providers = new Set()
-    for (const pair of defaultPairs()) {
+    for (const pair of defaultPairs({ env })) {
       const p = getProvider(pair.agent, pair.model)
       if (p) providers.add(p)
     }

@@ -235,7 +235,7 @@ const REST: Record<Pastime, (f: Frame) => void> = {
   },
 }
 
-const MOMENT: Record<Exclude<Mode, "work" | "slow" | "free">, (f: Frame) => void> = {
+const MOMENT: Record<Exclude<Mode, "work" | "slow" | "free" | "away">, (f: Frame) => void> = {
   catch(f) {
     f.pose.left = f.pose.right = 74
     f.pose.look = f.s.flying ? lookAt(f, ...f.s.flying) : [0, -1]
@@ -335,7 +335,7 @@ export function paint(a: Actor, s: Scene, foot: number) {
 
   if (a.puffing) puff(f)
   else if (a.mode === "work" || a.mode === "slow") WORK[a.kind](f)
-  else if (a.mode !== "free") MOMENT[a.mode](f)
+  else if (a.mode !== "free" && a.mode !== "away") MOMENT[a.mode](f)
   else if (!a.moving || a.pastime === "play") REST[a.pastime](f)
 
   const asleep = a.mode === "free" && a.pastime === "nap"

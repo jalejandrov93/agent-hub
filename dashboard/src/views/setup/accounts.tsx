@@ -62,13 +62,14 @@ function Antigravity() {
   const accounts = useProvidersQuery()
   const setMode = useSetProvidersModeMutation()
   const { lowPercent } = useAlerts()
-  const { now } = useHub()
+  const { now, off } = useHub()
   const navigate = useNavigate()
   const { account: asked } = useSearch({ from: "/accounts" })
   const minute = Math.floor(now / 60_000) * 60_000
   const snapshot = accounts.data
   const tanks = React.useMemo(() => tanksOf(snapshot, minute), [snapshot, minute])
 
+  if (off.includes("agy")) return <p className="note">Turn Antigravity on in Routing to see its accounts.</p>
   if (accounts.isError) return <p className="note">Could not read the accounts: {accounts.error.message}</p>
   if (!snapshot) return <p className="note">Asking each account for its quota.</p>
   if (!snapshot.available || !tanks.length) {

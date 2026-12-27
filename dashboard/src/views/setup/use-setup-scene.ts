@@ -15,7 +15,7 @@ export function useBoard(enabled = true): Board | null {
 const FAILED = { tone: "bad", title: "Cannot reach the hub", sub: "Check that the agent-hub dashboard service is running.", glyph: "!", orbs: [] } satisfies Scene
 
 export function useSetupScene(page: SetupPath | null): { words: Scene; board: Board | null } {
-  const { now, proposals, learnings } = useHub()
+  const { now, off, proposals, learnings } = useHub()
   const minute = Math.floor(now / 60_000) * 60_000
   const failed = useStateQuery().isError
   const routesFailed = useRoutesQuery(page === "/setup").isError
@@ -24,10 +24,10 @@ export function useSetupScene(page: SetupPath | null): { words: Scene; board: Bo
   const waiting = proposals.length + learnings
   const words = React.useMemo(() => {
     if (failed || (page === "/setup" && routesFailed)) return FAILED
-    if (page === "/accounts") return accountsScene(snapshot, tanksOf(snapshot, minute))
+    if (page === "/accounts") return accountsScene(snapshot, tanksOf(snapshot, minute), off.includes("agy"))
     if (page === "/approvals") return approvalsScene(waiting)
     if (page === "/preferences") return PREFERENCES_SCENE
     return routingScene(board)
-  }, [page, failed, routesFailed, snapshot, minute, waiting, board])
+  }, [page, failed, routesFailed, snapshot, minute, off, waiting, board])
   return { words, board }
 }

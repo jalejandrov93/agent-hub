@@ -87,9 +87,10 @@ orchestrator runs it in its own loop (Claude Code: its Agent tool; another
 host: its own model or native subagents), never the hub — it is never
 CLI-preflighted or breaker-checked. A candidate is filtered out of the
 chain (and reported in the result's `skipped` list, with a reason) when it
-is manually held, its CLI was not found on `PATH`, its cached preflight is
-`unavailable`, or its circuit breaker is open. `route()` is advisory: it
-never blocks the caller from delegating to a skipped pair directly.
+is manually held, its CLI is turned off (`cli_off`) or was not found on
+`PATH`, its cached preflight is `unavailable`, or its circuit breaker is open. `route()` is advisory: it
+never blocks the caller from delegating to a skipped pair directly, except that
+a CLI turned off refuses every job.
 
 ## Quota state before delegating
 

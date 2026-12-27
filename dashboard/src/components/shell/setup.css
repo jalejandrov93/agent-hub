@@ -110,7 +110,9 @@
   .task.weak small { color: var(--warn); }
   .task.dead small { color: var(--bad); font-weight: 500; }
   .grp { padding-block: 8px 10px; border-top: 1px solid var(--rule); }
-  .grp > p { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; padding-inline-start: 12px; color: var(--dim); font-size: 13px; }
+  .grp > p { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding-inline: 12px 8px; color: var(--dim); font-size: 13px; }
+  .grp > p > span { margin-inline-start: auto; text-align: end; }
+  .grp.cli-off > p b { color: var(--dim); }
   .grp > p b { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 15px; font-weight: 600; }
   .mod { position: relative; border-radius: 8px; transition: background-color .2s; }
   .mod .line { display: flex; align-items: center; gap: 12px; min-height: 42px; padding-inline: 12px 8px; }

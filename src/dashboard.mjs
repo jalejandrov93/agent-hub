@@ -14,7 +14,7 @@ import { createDiffStatsCache } from './diffstats.mjs'
 import { paths, stateHome, DEFAULT_TIMEOUTS_S, CIRCUIT_BREAKER, PREFLIGHT_TTL_MS, WRITE_ALLOWLIST, MODEL_REGISTRY } from './config.mjs'
 import { initDb } from './storage/index.mjs'
 import { runDiscovery, readDiscovery, resolveAgentCli, KNOWN_AGENTS, pruneCacheForMap } from './discovery.mjs'
-import { readOverrides, setOverride, clearOverride, overrideKey } from './overrides.mjs'
+import { cliOff, readOverrides, setOverride, clearOverride, overrideKey } from './overrides.mjs'
 import { DELEGATION_MAP } from './router.mjs'
 import { routesView } from './routes-view.mjs'
 import { defaultPairs, agentsQuotaTool } from './tools/agents.mjs'
@@ -32,7 +32,7 @@ import { watchAbandonedJobs } from './adopt.mjs'
 import { startScheduler } from './scheduler.mjs'
 import { stdoutPath } from './jobstore.mjs'
 import { agyLineView, setAgyEffort, setAgyLine } from './agy-line.mjs'
-import { agysProfilesSnapshot, setAgysMode } from './providers/agys.mjs'
+import { agysProfilesSnapshot, getAgysMode, setAgysMode } from './providers/agys.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 // The Vite-built React app lands here (built by a separate package); this
@@ -365,6 +365,12 @@ export function buildConfig({ env = process.env } = {}) {
   }
 }
 
+/** The Antigravity accounts and their quota, which nobody asks for while Antigravity is turned off. */
+async function accountsSnapshot(env) {
+  if (!cliOff('agy', env)) return agysProfilesSnapshot({ env })
+  return { available: false, reason: 'Antigravity is turned off.', mode: getAgysMode(env).mode, pinnedProfile: null, selected: null, profiles: [] }
+}
+
 const MAX_BODY_BYTES = 64 * 1024
 
 /**
@@ -535,7 +541,7 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
     }
 
     if ((url.pathname === '/api/providers' || url.pathname === '/api/agys') && req.method === 'GET') {
-      agysProfilesSnapshot({ env })
+      accountsSnapshot(env)
         .then((snapshot) => sendJson(res, 200, snapshot))
         .catch((error) =>
           sendJson(res, 200, {
@@ -558,7 +564,7 @@ export function createServer({ env = process.env, commandRunner = runCommand, di
           } catch (err) {
             return sendJson(res, 400, { error: err.message })
           }
-          const snapshot = await agysProfilesSnapshot({ env })
+          const snapshot = await accountsSnapshot(env)
           return sendJson(res, 200, snapshot)
         })
         .catch((error) => sendError(res, domainError(error)))

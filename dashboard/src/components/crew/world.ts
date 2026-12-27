@@ -67,6 +67,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
 
   const home = (a: Player) => (w * (PLACES.indexOf(a.kind) + 0.5)) / PLACES.length
   const onLeft = (a: Player) => home(a) < w / 2
+  const offstage = (a: Player) => (onLeft(a) ? -90 : w + 90)
   /** Two lanes: those who stay in place stand a little further back. */
   const foot = (a: Player) => h - 5 - a.lane * 13 * unit
   const piece = () => 27 * SCALE * unit
@@ -78,11 +79,11 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
     a.since = 0
     a.hidden = 0
   }
-  const rest = (a: Player): Mode => (a.part.rest === "spent" ? "spent" : scare > 0 ? "scared" : a.part.rest)
+  const rest = (a: Player): Mode => (a.part.rest === "spent" || a.part.rest === "away" ? a.part.rest : scare > 0 ? "scared" : a.part.rest)
 
   function pastime(a: Player): Pastime {
     if (a.tired >= LOW_TIRED) return "nap"
-    if (actors.every((o) => o.part.rest === "free" || o.part.rest === "spent")) return a.kind === "pixel" ? "play" : "nap"
+    if (actors.every((o) => ["free", "spent", "away"].includes(o.part.rest))) return a.kind === "pixel" ? "play" : "nap"
     const list = PASTIMES[a.kind]
     const next = list[Math.floor((clock + (a.clock % 5)) / PASTIME_S) % list.length]
     return next === "dance" && a.tired > 0.3 ? "watch" : next
@@ -104,7 +105,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
   /** The friend takes the piece to Key, who drops it into the wall below. */
   function finish(kind: Friend) {
     const a = by[kind]
-    if (["scared", "spent"].includes(rest(a))) return
+    if (["scared", "spent", "away"].includes(rest(a))) return
     a.side = a.x < by.key.x ? -1 : 1
     turnTo(a, "deliver")
     a.speed = Math.max(330 * unit, Math.abs(by.key.x - a.x) / 0.85)
@@ -139,6 +140,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
     if (a.mode === "scared") return { x: onLeft(a) ? -70 : w + 70, v: Math.max(700, w * 1.1), lane: 1 }
     if (a.mode === "deliver") return { x: by.key.x + a.side * 62 * unit, v: a.speed, lane: 0 }
     if (a.mode === "catch" || a.mode === "party" || a.puffing) return stay
+    if (a.mode === "away") return { x: offstage(a), v: 150 * unit, lane: 1 }
     if (a.mode === "spent") return { x: home(a), v: 46 * unit, lane: 1 }
     const run = isBusy(a.mode) ? RUN[a.kind] : a.pastime === "play" ? 170 : undefined
     if (run) {
@@ -153,7 +155,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
 
   function step(a: Player, dt: number) {
     if (a.mode === "party" ? a.since > PARTY_S : !["catch", "deliver"].includes(a.mode)) turnTo(a, rest(a))
-    if (["scared", "spent"].includes(rest(a))) turnTo(a, rest(a))
+    if (["scared", "spent", "away"].includes(rest(a))) turnTo(a, rest(a))
     a.since += dt
     a.hop += dt
     a.fast = Math.max(0, a.fast - dt)
@@ -209,7 +211,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       a.mode = rest(a)
       const hiding = a.mode === "scared"
       Object.assign(a, {
-        x: hiding ? hideAt(a, 1) : home(a), dir: hiding && !onLeft(a) ? -1 : 1, hidden: hiding ? 2 : 0, perch: hiding ? HIDE[a.kind][1] * unit : 0,
+        x: hiding ? hideAt(a, 1) : a.mode === "away" ? offstage(a) : home(a), dir: hiding && !onLeft(a) ? -1 : 1, hidden: hiding ? 2 : 0, perch: hiding ? HIDE[a.kind][1] * unit : 0,
         tired: a.part.tired, moving: false, speed: 0, lane: 1, jump: null, puffing: false, pastime: "nap", clock: 2.6, since: 9, hop: 9,
       })
     }
@@ -221,7 +223,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       ;({ w, h } = box)
       unit = (w > WIDE ? SCALE : NARROW_SCALE) / SCALE
       // Kept on the floor: a step taken while the window was tiny grows with it.
-      for (const a of actors) a.x = Number.isNaN(a.x) ? home(a) : clamp((a.x * w) / before, 0, w)
+      for (const a of actors) a.x = a.part.rest === "away" ? offstage(a) : Number.isNaN(a.x) ? home(a) : clamp((a.x * w) / before, 0, w)
     }
     if (box.still) settle()
     else {
@@ -263,6 +265,7 @@ export function createWorld(canvas: HTMLCanvasElement): World | null {
       for (const a of actors) {
         a.part = parts[a.kind]
         if (first) a.tired = a.part.tired
+        if (first && w && a.part.rest === "away") a.x = offstage(a)
       }
       first = false
       if (!isStill() && !document.hidden) {

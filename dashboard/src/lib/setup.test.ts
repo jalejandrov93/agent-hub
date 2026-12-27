@@ -58,6 +58,8 @@ describe("routing", () => {
     expect(groups.map((g) => [g.name, g.note, g.models.map((m) => `${m.name}|${m.problem}`)])).toEqual([
       ["Antigravity", "Version 1.6.2", ["Low|", "Old|No longer offered"]],
       ["OpenCode", "", ["Free models|"]],
+      ["Copilot", "No models", []],
+      ["Codex", "No models", []],
       ["Gentle Shell", "Only when you ask for it", ["Claude Haiku 4.5|"]],
     ])
     expect(groups[0].models[0].limitS).toBe(300)

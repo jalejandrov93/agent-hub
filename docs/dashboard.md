@@ -102,6 +102,12 @@ a click on a comet opens what it stands for.
 | Preferences | `#/preferences` | Quiet time, low-quota limit, theme and moving characters, saved in this browser; under the hood: agent commands, what was changed by hand, failure rules, time limits, tools and paths |
 
 - **Turning a model off** writes a hold, and its tasks move to the next choice.
+- **Turning a whole CLI off** (the switch next to its name) is for one you do not
+  use, or no longer pay for. Every CLI has its row, installed or not. The hub then acts as if it were not installed: no
+  task goes to it, `delegate`, `task_assign` and `job_reply` refuse it with
+  `cli_off`, its quota is not read, and it disappears from **Now** instead of
+  showing as down or out of quota. A job already running finishes. Its model
+  settings are kept for when you turn it on again. Claude Code has no switch.
   The free and Go pools of OpenCode have one switch each.
 - **Removing a model** is offered when its CLI no longer lists it. The model
   leaves its chains, and a reviewer that ran beside it carries on alone. It
@@ -164,7 +170,7 @@ read-only from there — see Install for the build step.
 | `/api/jobs/:id/diff-stats` | GET | — | `{diffStats}`: the persisted snapshot for a terminal job, or a short-TTL-cached live computation for a running write-mode job; `null` for a read-mode or no-baseline job |
 | `/api/agents/refresh` | POST | `{agent?, model?, ping?}` | No body = all pairs, L0-L2. `ping:true` runs L3 for exactly one agent+model. |
 | `/api/discovery/refresh` | POST | — | Forces a fresh discovery pass, ignoring the TTL |
-| `/api/overrides` | POST | `{agent, model, hold?, removed?, breakerReset?:true}` | Sets a manual hold, removes the model from its chains and/or clears breaker history. `opencode` + `@free` or `@go` holds that whole pool |
+| `/api/overrides` | POST | `{agent, model, hold?, removed?, breakerReset?:true}` | Sets a manual hold, removes the model from its chains and/or clears breaker history. `opencode` + `@free` or `@go` holds that whole pool, and any agent + `*` turns the whole CLI off |
 | `/api/overrides/:agent/:model` | DELETE | — | `model` must be URL-encoded (model ids contain `/`) |
 
 **Security**: the dashboard binds only to `127.0.0.1` and is meant for the

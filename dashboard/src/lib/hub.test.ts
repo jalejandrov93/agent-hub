@@ -70,6 +70,13 @@ describe("providers", () => {
     expect(buildProviders({ agents: [agent("agy", "unavailable", "gone"), agent("agy")], quota: [], now: NOW })[0].status).toBe("ready")
   })
 
+  it("leaves out a CLI the user turned off, so it is neither down nor out of quota", () => {
+    const off = { ...config({ codex: null }), overrides: { "codex:*": { hold: true }, "copilot:auto": { hold: true } } } as never
+    const list = buildProviders({ agents: [agent("codex", "unavailable", "not signed in"), agent("copilot")], quota: [{ agent: "codex", model: "default", quota: windows(100) }], config: off, now: NOW })
+    expect(list.map((p) => p.id)).toEqual(["copilot"])
+    expect(verdict([], list).tone).toBe("idle")
+  })
+
   const accounts = (mode: "auto" | "profile", pinned: string | null = null) => {
     const p = (name: string, used: number, resetTime = "2026-12-28T12:00:00Z") => ({ name, quota: { buckets: [
       { id: "gemini-weekly", label: "Weekly", window: "weekly", usedPercent: used, resetTime },

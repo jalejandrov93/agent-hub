@@ -106,6 +106,38 @@ describe("Routing", () => {
     await waitFor(() => expect(last()).toEqual({ method: "POST", path: "/api/overrides", body: { agent: "agy", model: "low", hold: true } }))
   })
 
+  it("turns a whole CLI off, keeps its row, and turns it on again", async () => {
+    await open("/setup")
+    const copilot = () => screen.getByRole("switch", { name: "Use Copilot" })
+    fireEvent.click(await screen.findByRole("switch", { name: "Use Copilot" }))
+    await waitFor(() => expect(last()).toEqual({ method: "POST", path: "/api/overrides", body: { agent: "copilot", model: "*", hold: true } }))
+    api["/api/config"] = { ...api["/api/config"], overrides: { "copilot:*": { hold: true } } }
+    await act(() => queryClient.invalidateQueries())
+    await waitFor(() => expect(copilot().getAttribute("aria-checked")).toBe("false"))
+    expect(screen.getByText("Off, gets no work")).toBeTruthy()
+    expect(screen.queryByRole("switch", { name: "Use Copilot auto" })).toBeNull()
+    expect(screen.queryByRole("switch", { name: "Use Claude Code" })).toBeNull()
+    fireEvent.click(copilot())
+    await waitFor(() => expect(last()?.body).toEqual({ agent: "copilot", model: "*", hold: false }))
+  })
+
+  it("gives every CLI a switch, even one with no model to list", async () => {
+    await open("/setup")
+    const codex = await screen.findByRole("switch", { name: "Use Codex" })
+    expect(codex.closest("p")?.textContent).toContain("Command not found")
+    expect(screen.getByRole("switch", { name: "Use Gentle Shell" }).closest("p")?.textContent).toContain("No models")
+  })
+
+  it("hides the Antigravity and OpenCode choices while those CLIs are off", async () => {
+    api["/api/config"] = { ...api["/api/config"], overrides: { "agy:*": { hold: true }, "opencode:*": { hold: true } } }
+    await open("/setup")
+    expect(await screen.findByRole("switch", { name: "Use Antigravity" })).toBeTruthy()
+    expect(screen.queryByText("glm-free")).toBeNull()
+    expect(screen.queryByText("Gemini Helium")).toBeNull()
+    await act(() => router.navigate({ to: "/accounts", search: {} }))
+    expect(await at("Antigravity is turned off")).toBeTruthy()
+  })
+
   it("shows a change at once while the hub is still saving it, and takes it back if the hub refuses", async () => {
     await open("/setup")
     const low = () => screen.getByRole("switch", { name: "Use Low" }).getAttribute("aria-checked")
