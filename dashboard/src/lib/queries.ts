@@ -27,13 +27,15 @@ export function useRoutesQuery(enabled = true) {
 
 /** What decides the routes: a change to any of these is a change to all of them. */
 const ROUTING_KEYS = [qk.routes, qk.config, qk.state, qk.agyLine]
+/** Turning a whole CLI off or on also changes whose quota is read. */
+const overrideKeys = ({ model }: { model: string }) => (model === "*" ? [...ROUTING_KEYS, qk.providers, qk.quota] : ROUTING_KEYS)
 
 export function useMetricsQuery() {
   return useQuery({ queryKey: qk.metrics, queryFn: api.getMetrics })
 }
 
 export function useQuotaQuery() {
-  return useQuery({ queryKey: ['quota'], queryFn: api.getQuota, refetchInterval: QUOTA_REFETCH_INTERVAL_MS })
+  return useQuery({ queryKey: qk.quota, queryFn: api.getQuota, refetchInterval: QUOTA_REFETCH_INTERVAL_MS })
 }
 
 export function useProvidersQuery() {
@@ -125,14 +127,14 @@ function useInstantMutation<T>(name: string, send: (input: T) => Promise<unknown
 const flip = (value?: boolean) => (value === undefined ? undefined : !value)
 
 export function useSetOverrideMutation() {
-  return useInstantMutation<OverrideInput>("override", api.setOverride, showOverride, (o) => ({ ...o, hold: flip(o.hold), removed: flip(o.removed) }), () => ROUTING_KEYS)
+  return useInstantMutation<OverrideInput>("override", api.setOverride, showOverride, (o) => ({ ...o, hold: flip(o.hold), removed: flip(o.removed) }), overrideKeys)
 }
 
 export function useClearOverrideMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ agent, model }: { agent: string; model: string }) => api.clearOverride(agent, model),
-    onSuccess: () => Promise.all(ROUTING_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    onSuccess: (_data, input) => Promise.all(overrideKeys(input).map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
 

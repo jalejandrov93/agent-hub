@@ -10,7 +10,8 @@ import { updateJsonLocked } from './fsutil.mjs'
  * every write goes through updateJsonLocked.
  *
  * Schema: { "agy:gemini-3.8-flash-low": { hold: true, reason: "manual", setAt: "ISO" },
- *           "copilot:auto": { breakerReset: "ISO" } }
+ *           "copilot:auto": { breakerReset: "ISO" },
+ *           "codex:*": { hold: true } }   // the whole CLI is off
  */
 export function readOverrides(env = process.env) {
   const { overridesFile } = paths(env)
@@ -24,6 +25,25 @@ export function readOverrides(env = process.env) {
 
 export function overrideKey(agent, model) {
   return `${agent}:${model}`
+}
+
+/**
+ * Did the user turn this whole CLI off? Then the hub acts as if it were not
+ * there: no routing, no jobs, no model checks, no quota reads. Only discovery
+ * still looks for its command, so turning it on works at once. `claude` is the
+ * host itself, so it cannot be turned off.
+ */
+export function cliOff(agent, env = process.env, overrides = readOverrides(env)) {
+  return agent !== 'claude' && overrides[overrideKey(agent, '*')]?.hold === true
+}
+
+/** startJob calls this before any job record exists, so every path that launches a CLI is covered. */
+export function assertCliOn(agent, env = process.env) {
+  if (!cliOff(agent, env)) return
+  const error = new Error(`${agent} is turned off; turn it on in the dashboard (Setup → Routing) or use another agent`)
+  error.code = 'cli_off'
+  error.errorKind = 'cli_off'
+  throw error
 }
 
 /**

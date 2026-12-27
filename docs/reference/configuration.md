@@ -38,7 +38,7 @@
 | `agent-hub.db` | SQLite database (coordination authority: `workflows`, `workflow_nodes`, `jobs`, `leases`, `harness_origins`, `task_handoffs`, `task_context`) |
 | `preflight-cache.json` | L0-L2 results per agent:model pair, TTL-gated (15 min) |
 | `discovery.json` | CLI binPath/version/model catalog per agent, from startup + on-demand discovery |
-| `overrides.json` | Manual per-pair `hold`/`breakerReset` entries |
+| `overrides.json` | Manual per-pair `hold`/`breakerReset` entries; `<agent>:*` with `hold` turns a whole CLI off |
 | `proposals.json` | Routing proposals (`pending`/`accepted`/`rejected`/`superseded`) with their evidence |
 | `learnings.json` | Curated agent/model/taskType learnings (`pending`/`approved`/`rejected`) |
 | `agys-mode.json` | Persisted agys mode configuration (`{ mode: 'off'\|'profile'\|'auto', profile? }`), written by the dashboard Providers view toggle |

@@ -1,7 +1,9 @@
 /** Everything the band and the Now view show, computed once per second from the live queries. */
 import * as React from "react"
 import { useAlerts } from "@/lib/alerts"
+import { CREW_AGENTS } from "@/lib/crew"
 import {
+  cliOff,
   buildProviders,
   doneJobs,
   heldPatches,
@@ -28,6 +30,8 @@ export type Hub = {
   done: DoneJob[]
   held: HeldPatch[]
   providers: Provider[]
+  /** Agents whose CLI the user turned off. */
+  off: string[]
   proposals: ProposalT[]
   /** Learnings waiting for a review. */
   learnings: number
@@ -75,6 +79,7 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
     () => (agents ? buildProviders({ agents, quota: quotaRows ?? [], accounts, config, now: minute }) : []),
     [agents, quotaRows, accounts, config, minute]
   )
+  const off = React.useMemo(() => CREW_AGENTS.filter((agent) => cliOff(config, agent)), [config])
   const done = React.useMemo(() => doneJobs(jobs ?? [], Math.max(minute, state.dataUpdatedAt)), [jobs, minute, state.dataUpdatedAt])
   const held = React.useMemo(() => heldPatches(jobs ?? []), [jobs])
   const pending = React.useMemo(() => (proposals ?? []).filter((p) => p.status === "pending"), [proposals])
@@ -114,6 +119,7 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
     done,
     held,
     providers,
+    off,
     proposals: pending,
     learnings,
     quotaFailed: quota.isError,

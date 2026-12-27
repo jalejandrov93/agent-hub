@@ -3,7 +3,7 @@ import { substituteChain } from './model-successors.mjs'
 import { readCache } from './preflight.mjs'
 import { circuitBreakerOpen } from './breakers.mjs'
 import { readDiscovery } from './discovery.mjs'
-import { readOverrides, overrideKey } from './overrides.mjs'
+import { cliOff, readOverrides, overrideKey } from './overrides.mjs'
 import { acceptedOrderFor, effectiveChainFor } from './proposals.mjs'
 import { fetchUsage } from './quota/codexbar.mjs'
 import { quotaFor, getProvider } from './quota/mapping.mjs'
@@ -159,7 +159,7 @@ function isDiscoveryFresh(entry, ttlMs) {
 /**
  * Evaluate one chain candidate against a manual hold override, the preflight
  * cache, the circuit breaker and (additively) discovery.json. Returns
- * {usable, reason}, where reason is one of 'held' | 'cli_not_found' |
+ * {usable, reason}, where reason is one of 'cli_off' | 'held' | 'cli_not_found' |
  * 'breaker_open' | 'cached_unavailable' when usable is false, otherwise
  * null. Advisory only: a cli_not_found discovery row still lets the
  * candidate through unless the hold/cache/breaker also say no — discovery
@@ -168,7 +168,9 @@ function isDiscoveryFresh(entry, ttlMs) {
 export function evaluateCandidate(candidate, env) {
   if (candidate.agent === 'claude') return { usable: true, reason: null } // Claude subagents are never CLI-preflighted
 
-  const override = readOverrides(env)[overrideKey(candidate.agent, candidate.model)]
+  const overrides = readOverrides(env)
+  if (cliOff(candidate.agent, env, overrides)) return { usable: false, reason: 'cli_off' }
+  const override = overrides[overrideKey(candidate.agent, candidate.model)]
   if (override?.hold === true) return { usable: false, reason: 'held' }
 
   const discoveryRow = readDiscovery(env)[candidate.agent]
@@ -234,9 +236,9 @@ function readMetricsRows(env, computeFn) {
   return (computeFn ?? computeMetrics)({ env })?.rows ?? []
 }
 
-/** Without the models the user took out of their tasks. A parallel reviewer left alone becomes the step. */
+/** Without the models the user took out of their tasks, and without the CLIs turned off. A parallel reviewer left alone becomes the step. */
 function withoutRemoved(chain, overrides) {
-  const removed = (step) => overrides[overrideKey(step.agent, step.model)]?.removed === true
+  const removed = (step) => cliOff(step.agent, undefined, overrides) || overrides[overrideKey(step.agent, step.model)]?.removed === true
   return chain.flatMap((step) => {
     const { parallelWith: partner, ...own } = step
     if (partner && removed(partner)) return removed(own) ? [] : [own]
@@ -278,9 +280,11 @@ export function resolveChain(taskType, env = process.env) {
   const steps = withoutRemoved(substituted, overrides)
   const heldPools = steps.filter((step) => isPoolModel(step.model) && held(step.agent, step.model))
   const { chain, emptyPools } = expandChain(steps.filter((step) => !heldPools.includes(step)), { env })
+  const off = effective.flatMap((step) => [step, step.parallelWith]).filter((step) => step && cliOff(step.agent, env, overrides))
   return {
     declared,
     steps,
+    off: off.map(({ agent, model }) => ({ agent, model, reason: 'cli_off' })),
     chain,
     emptyPools: [...heldPools.map(({ agent, model }) => ({ agent, model, reason: 'held' })), ...emptyPools],
     applied,
@@ -313,12 +317,13 @@ export async function route({
     throw new Error(`unknown task type: "${taskType}". Known types: ${Object.keys(DELEGATION_MAP).join(', ')}`)
   }
 
-  const { declared, chain, emptyPools, applied, substitutions } = resolveChain(taskType, env)
+  const { declared, chain, off, emptyPools, applied, substitutions } = resolveChain(taskType, env)
   const appliedProposal = applied ? { id: applied.proposalId } : null
 
   const evaluated = chain.map((c) => ({ candidate: c, ...evaluateCandidate(c, env) }))
   const survivors = evaluated.filter((e) => e.usable).map((e) => e.candidate)
   const skipped = [
+    ...off,
     ...emptyPools,
     ...evaluated.filter((e) => !e.usable).map((e) => ({ agent: e.candidate.agent, model: e.candidate.model, reason: e.reason })),
   ]

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Setup → Routing can turn a whole CLI off, for example Codex when you no longer
+  use it. It gets no work, its quota is not read, and it stops showing as down
+  or out of quota.
 - Setup → Routing lets you choose the Antigravity model line (for example
   Gemini Helium instead of Gemini 4 Hydrogen) from what `agy models` lists.
   Every task keeps its effort unless you change it in the task's path, where

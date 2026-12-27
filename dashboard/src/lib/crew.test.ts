@@ -20,6 +20,13 @@ describe("what each character does", () => {
     expect(parts({ live: live(job({ status: "queued", lastActivityAt: null })) }).bisel.rest).toBe("free")
   })
 
+  it("goes home when its CLI is turned off, once its last job is done", () => {
+    expect(parts({ off: ["codex"] }).muesca).toEqual({ rest: "away", tired: 0 })
+    expect(parts({ off: ["codex"], lost: true }).muesca.rest).toBe("away")
+    expect(parts({ off: ["codex"], live: live(job({ agent: "codex" })) }).muesca.rest).toBe("work")
+    expect(parts({ off: ["codex"] }).bisel.rest).toBe("free")
+  })
+
   it("slows down halfway to the quiet limit, unless another job of that agent is writing", () => {
     const slow = job({ jobId: "a", lastActivityAt: ago(6) })
     expect(parts({ live: live(slow) }).bisel.rest).toBe("slow")

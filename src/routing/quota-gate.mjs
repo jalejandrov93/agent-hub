@@ -12,6 +12,7 @@ import { paths } from '../config.mjs'
 import { readJsonSafe, updateJsonLocked } from '../fsutil.mjs'
 import { modelGroupFor, remainingQuotaForModel } from '../providers/profiles.mjs'
 import { DEFAULT_EXHAUSTION_TTL_MS, getAgysMode, readAgysQuota, readQuotaExhaustion, resetSyncProfileCache } from '../providers/agys.mjs'
+import { cliOff } from '../overrides.mjs'
 import { fetchUsage } from '../quota/codexbar.mjs'
 import { quotaFor } from '../quota/mapping.mjs'
 
@@ -139,7 +140,7 @@ export function activeQuotaMark({ agent, model, env = process.env, now = Date.no
 }
 
 // Every CodexBar provider a non-claude pair can be metered by (quota/mapping.mjs).
-const REFRESH_PROVIDERS = ['antigravity', 'copilot', 'codex', 'opencodego']
+const REFRESH_PROVIDERS = { antigravity: 'agy', copilot: 'copilot', codex: 'codex', opencodego: 'opencode' }
 
 // A representative model per agys model group, for remainingQuotaForModel.
 const GROUP_MODEL = { gemini: 'gemini', 'claude-gpt': 'claude' }
@@ -166,8 +167,9 @@ export async function refreshQuota({
   const settled = (mark, remaining) =>
     mark.resetAt <= nowMs || (nowMs - (mark.recordedAt ?? 0) >= intervalMs && remaining != null && remaining >= min)
 
-  const usage = await fetchUsageFn({ providers: REFRESH_PROVIDERS, env, mode: 'live', refresh: true })
-  const agysQuota = getAgysMode(env).mode === 'off' ? {} : await readAgysQuotaFn({ env })
+  const providers = Object.keys(REFRESH_PROVIDERS).filter((p) => !cliOff(REFRESH_PROVIDERS[p], env))
+  const usage = providers.length ? await fetchUsageFn({ providers, env, mode: 'live', refresh: true }) : {}
+  const agysQuota = cliOff('agy', env) || getAgysMode(env).mode === 'off' ? {} : await readAgysQuotaFn({ env })
 
   const marks = readQuotaMarks(env)
   const pairKeys = Object.keys(marks).filter((key) => settled(marks[key], codexbarRemaining(quotaFor(marks[key], usage))))

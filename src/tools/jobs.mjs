@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { parseReviewOutput } from '../review-output.mjs'
 import { startJob as defaultStartJob, cancelJob } from '../jobrunner.mjs'
+import { assertCliOn } from '../overrides.mjs'
 import { readResult, responsePath, updateResult } from '../jobstore.mjs'
 import { rerouteOverlay, rerouteChain } from '../reroute.mjs'
 import { WRITE_ALLOWLIST, TURN_DEPTH_WARNING } from '../config.mjs'
@@ -251,6 +252,9 @@ export async function jobReplyTool({
   if (!REPLYABLE_AGENTS.has(parent.agent)) {
     return { jobId: null, status: 'failed', parentJobId: jobId, errorKind: 'unsupported', turnDepth, warning }
   }
+
+  // Before the pending notices below are marked delivered: startJob would refuse too late to keep them.
+  assertCliOn(parent.agent, env)
 
   // Inherit the parent's taskType unless the caller overrides it, so metrics
   // and adaptive timeouts keep grouping a conversation's turns together.

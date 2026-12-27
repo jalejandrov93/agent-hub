@@ -83,7 +83,7 @@ function ModelDetail({ model, group }: { model: Model; group: Group }) {
   )
 }
 
-export function Switchboard({ board, task, checking, onTask, onOff }: { board: Board; task: string | null; checking: boolean; onTask: (id: string) => void; onOff: (model: Model, off: boolean) => void }) {
+export function Switchboard({ board, task, checking, onTask, onOff, onCliOff }: { board: Board; task: string | null; checking: boolean; onTask: (id: string) => void; onOff: (model: Model, off: boolean) => void; onCliOff: (group: Group, off: boolean) => void }) {
   const root = React.useRef<HTMLDivElement>(null)
   const [hover, setHover] = React.useState<string | null>(null)
   const [open, setOpen] = React.useState<string | null>(null)
@@ -111,10 +111,20 @@ export function Switchboard({ board, task, checking, onTask, onOff }: { board: B
         <h3>Model</h3>
         {checking ? <KeyWalk /> : null}
         {board.groups.map((g) => (
-          <div key={g.agent} className="grp">
+          <div key={g.agent} className={g.off ? "grp cli-off" : "grp"}>
             <p>
               <b><Piece agent={g.agent} />{g.name}</b>
-              {g.note}
+              <span>{g.note}</span>
+              {g.agent === "claude" ? null : (
+                <Switch
+                  on={!g.off}
+                  label={`Use ${g.name}`}
+                  onChange={(on, el) => {
+                    sparkle(el, on ? 40 : 14)
+                    onCliOff(g, !on)
+                  }}
+                />
+              )}
             </p>
             {g.models.map((m) => (
               <div key={m.key} className={`mod ${m.gone || m.removed ? "gone" : m.problem ? "off" : ""} ${lit.has(m.key) ? "lit" : ""}`}>

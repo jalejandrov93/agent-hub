@@ -12,6 +12,8 @@ When `route` filters out a candidate before execution, it records `{agent, model
 
 - `held` — manual hold set by a human in the dashboard overrides; report to the user instead of
   routing around it.
+- `cli_off` — the user turned that whole CLI off in the dashboard, so they do not use it: carry on
+  with the next candidate and do not report it. Starting a job on it throws with code `cli_off`.
 - `cli_not_found` — CLI binary is missing from `PATH`; report to the user so it can be installed
   or configured.
 - `cached_unavailable` — recent preflight marked that agent/model pair unavailable.

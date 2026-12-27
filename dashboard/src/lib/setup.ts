@@ -2,7 +2,7 @@
  * Pure view model for the Setup pages. The hub decides who takes each task
  * (GET /api/routes); this only names it. No React and no clock of its own.
  */
-import { accountsOf, mainBar, percent, plural, providerName, type Account, type QuotaBar, type Verdict } from "./hub"
+import { accountsOf, cliOff, mainBar, percent, plural, providerName, type Account, type QuotaBar, type Verdict } from "./hub"
 import type { AgentRow, AgysSnapshotResponseT, BreakerStateT, ConfigResponseT, Job, OverrideT, ProposalT, RouteStepT, RoutesResponseT } from "./types"
 
 export const pairKey = (agent: string, model: string) => `${agent}:${model}`
@@ -30,6 +30,7 @@ export const effortName = (id: string) => (id === "xhigh" ? "XHigh" : capital(id
 
 /** "gemini-4-hydrogen-high" reads "Gemini 4 Hydrogen High"; OpenCode ids stay as its catalog spells them. */
 export function modelName(agent: string, model: string): string {
+  if (model === "*") return providerName(agent)
   if (model === "@free") return "Free models"
   if (model === "@go") return "Go models"
   const id = model.slice(model.lastIndexOf("/") + 1)
@@ -41,6 +42,7 @@ export function modelName(agent: string, model: string): string {
 
 const REASONS: Record<string, string> = {
   held: "You turned it off",
+  cli_off: "You turned it off",
   cli_not_found: "Command not found",
   cached_unavailable: "Did not answer its last check",
   breaker_open: "Resting after failures",
@@ -90,7 +92,7 @@ export type Model = {
   breaker: BreakerStateT | null
   tasks: string[]
 }
-export type Group = { agent: string; name: string; note: string; /** null: the hub looked and did not find it. */ bin: string | null | undefined; models: Model[] }
+export type Group = { agent: string; name: string; note: string; /** The whole CLI is turned off: it gets no work and its models are not listed. */ off: boolean; /** null: the hub looked and did not find it. */ bin: string | null | undefined; models: Model[] }
 export type Board = { tasks: Task[]; groups: Group[] }
 
 const and = (names: string[]) => names.join(" and ")
@@ -180,17 +182,21 @@ export function buildBoard(input: { routes: RoutesResponseT; agents: AgentRow[];
   })
 
   const rank = (id: string) => (GROUP_ORDER.includes(id) ? GROUP_ORDER.indexOf(id) : GROUP_ORDER.length)
-  const groups = [...new Set(models.map((m) => m.agent))]
+  // Every CLI has its row, even with no model to list: that is where it is turned off and on.
+  const clis = config ? GROUP_ORDER.filter((agent) => agent !== "claude") : []
+  const groups = [...new Set([...models.map((m) => m.agent), ...clis])]
     .sort((a, b) => rank(a) - rank(b))
     .map((agent): Group => {
       const found = config?.discovery[agent]
       const version = found?.version?.match(/\d+(\.\d+)+/)?.[0]
-      const own = models.filter((m) => m.agent === agent)
+      const isOff = agent !== "claude" && cliOff(config, agent)
+      const own = isOff ? [] : models.filter((m) => m.agent === agent)
       const unused = own.every((m) => m.tasks.length === 0)
       return {
         agent,
         name: agent === "claude" ? "Claude Code" : providerName(agent),
-        note: agent === "claude" ? "Runs in your session" : unused ? "Only when you ask for it" : version ? `Version ${version}` : "",
+        off: isOff,
+        note: isOff ? "Off, gets no work" : agent === "claude" ? "Runs in your session" : !own.length ? (found && !found.binPath ? "Command not found" : "No models") : unused ? "Only when you ask for it" : version ? `Version ${version}` : "",
         bin: found?.binPath,
         models: own.sort((a, b) => Number(a.gone || a.removed) - Number(b.gone || b.removed)),
       }
@@ -257,8 +263,9 @@ export function routingScene(board: Board | null): Scene {
   }
 }
 
-export function accountsScene(snapshot: AgysSnapshotResponseT | undefined, tanks: Tank[]): Scene {
+export function accountsScene(snapshot: AgysSnapshotResponseT | undefined, tanks: Tank[], off = false): Scene {
   if (!snapshot) return WAIT
+  if (off) return { ...WAIT, title: "Antigravity is turned off", sub: "Its accounts get no work. Turn it on in Routing." }
   if (!tanks.length) return { ...WAIT, title: "No accounts to show", sub: snapshot.reason ?? "Antigravity reported no account with quota." }
   const average = Math.round(tanks.reduce((sum, t) => sum + t.bar.left, 0) / tanks.length)
   const low = tanks.reduce((a, b) => (b.bar.left < a.bar.left ? b : a))

@@ -14,11 +14,12 @@ const FRIENDS = new Map<string, Friend>([
   ["codex", "muesca"],
   ["gentle-shell", "alero"],
 ])
+export const CREW_AGENTS = [...FRIENDS.keys()]
 /** The character of an agent, or null when it has none. */
 export const friendOf = (agent: string): Friend | null => FRIENDS.get(agent) ?? null
 
-/** `scared` hides at the edges; `spent` has no quota left and cannot even run. */
-export type Rest = "work" | "slow" | "free" | "scared" | "spent"
+/** `scared` hides at the edges; `spent` has no quota left and cannot even run; `away` went home: its CLI is off. */
+export type Rest = "work" | "slow" | "free" | "scared" | "spent" | "away"
 export type Part = { rest: Rest; tired: number }
 
 /** How tired it is at the low mark: from there on it sweats and stops to breathe. */
@@ -33,7 +34,7 @@ export function tiredness(left: number | null, low: number): number {
   return Math.max(0, (LOW_TIRED * (start - left)) / (start - low))
 }
 
-export function crewParts({ live, providers, lost, low }: { live: LiveJob[]; providers: Provider[]; lost: boolean; low: number }): Record<Kind, Part> {
+export function crewParts({ live, providers, off = [], lost, low }: { live: LiveJob[]; providers: Provider[]; off?: string[]; lost: boolean; low: number }): Record<Kind, Part> {
   const working = live.filter((j) => !j.queued)
   // Being out of quota is not a failure: only its own agent stops.
   const scared = lost || working.some((j) => j.quietFor !== null) || providers.some((p) => p.status === "down")
@@ -41,9 +42,15 @@ export function crewParts({ live, providers, lost, low }: { live: LiveJob[]; pro
 
   const parts = { key: { rest: scared ? "scared" : working.length ? "work" : "free", tired: 0 } } as Record<Kind, Part>
   for (const [agent, kind] of FRIENDS) {
+    const own = working.filter((j) => j.job.agent === agent)
+    // A job that was already running is still worth showing.
+    if (off.includes(agent) && !own.length) {
+      parts[kind] = { rest: "away", tired: 0 }
+      continue
+    }
     const provider = providers.find((p) => p.id === agent)
     const tired = provider?.status === "out" ? 1 : tiredness(provider?.left ?? null, low)
-    parts[kind] = { rest: tired >= 1 ? "spent" : doing(working.filter((j) => j.job.agent === agent)), tired }
+    parts[kind] = { rest: tired >= 1 ? "spent" : doing(own), tired }
   }
   return parts
 }

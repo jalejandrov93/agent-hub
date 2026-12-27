@@ -8,7 +8,7 @@ import { createWorld, type World } from "./world"
 
 /** The crew on the floor of the band. Decorative: the page says the same in words. */
 export function Crew() {
-  const { ready, live, done, providers, lost } = useHub()
+  const { ready, live, done, providers, off, lost } = useHub()
   const { lowPercent, lively } = useAlerts()
   const canvas = React.useRef<HTMLCanvasElement>(null)
   const world = React.useRef<World | null>(null)
@@ -26,9 +26,9 @@ export function Crew() {
   React.useEffect(() => world.current?.hold(!lively), [lively])
   React.useEffect(() => {
     if (!ready && !lost) return
-    world.current?.sync(crewParts({ live, providers, lost, low: lowPercent }), crewNews(seen.current, live, done))
+    world.current?.sync(crewParts({ live, providers, off, lost, low: lowPercent }), crewNews(seen.current, live, done))
     seen.current = live
-  }, [ready, lost, live, done, providers, lowPercent])
+  }, [ready, lost, live, done, providers, off, lowPercent])
 
   return <canvas ref={canvas} className="crew" aria-hidden="true" />
 }

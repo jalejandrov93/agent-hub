@@ -148,6 +148,11 @@ export type Provider = {
   left: number | null
 }
 
+type Overrides = Pick<ConfigResponseT, "overrides">
+/** The whole CLI is turned off: the hub acts as if it were not installed. */
+export const cliOff = (config: Overrides | undefined, agent: string) =>
+  !!config && !Array.isArray(config.overrides) && (config.overrides as Record<string, { hold?: boolean }>)?.[`${agent}:*`]?.hold === true
+
 const ORDER = ["agy", "opencode", "copilot", "codex", "gentle-shell"]
 
 export function buildProviders(input: {
@@ -161,6 +166,7 @@ export function buildProviders(input: {
   const resolved = (config?.process.resolvedBins ?? {}) as Record<string, string | null>
   const ids = new Set([...agents.map((a) => a.agent), ...quota.map((q) => q.agent), ...Object.keys(resolved)])
   ids.delete("claude")
+  for (const id of ids) if (cliOff(config, id)) ids.delete(id)
   const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length)
 
   return [...ids].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((id) => {

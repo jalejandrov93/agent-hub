@@ -1,6 +1,7 @@
 import { agentsStatus as runAgentsStatus } from '../preflight.mjs'
 import { route as defaultRoute, DELEGATION_MAP, EXPLICIT_ONLY_PAIRS, knownTaskTypes } from '../router.mjs'
 import { MODEL_REGISTRY } from '../config.mjs'
+import { cliOff } from '../overrides.mjs'
 import { readDiscovery } from '../discovery.mjs'
 import { effectiveTier } from '../catalog.mjs'
 import { applyAgyLine } from '../agy-line.mjs'
@@ -18,7 +19,7 @@ import { expandChain, modelDecision } from '../model-policy.mjs'
  * CLI pair (not Claude subagent tiers, which are not CLI-preflighted) named
  * anywhere in the delegation map, plus the explicit-only pairs. opencode pool
  * steps (`@free`, `@go`) are expanded to the models the policy allows
- * (model-policy.mjs).
+ * (model-policy.mjs). A CLI the user turned off has no pairs.
  */
 export function defaultPairs({ env = process.env } = {}) {
   const seen = new Set()
@@ -37,7 +38,7 @@ export function defaultPairs({ env = process.env } = {}) {
     }
   }
   for (const pair of EXPLICIT_ONLY_PAIRS) add(pair)
-  return pairs
+  return pairs.filter((pair) => !cliOff(pair.agent, env))
 }
 
 /** { quotaExhaustedUntil } while the pair has an active quota exhaustion mark, else {}. */
@@ -112,6 +113,7 @@ function discoveredRows(pairs, discovery, env) {
   const pinned = new Set(pairs.map((p) => `${p.agent}:${p.model}`))
   const rows = []
   for (const agent of SUCCESSOR_AGENTS) {
+    if (cliOff(agent, env)) continue
     const row = discovery[agent]
     if (!hasGoodCatalog(row)) continue
     for (const m of row.models) {
@@ -165,7 +167,7 @@ export async function agentsQuotaTool({
   readDiscoveryFn = readDiscovery,
   fetchUsageFn = fetchUsage,
 } = {}) {
-  const pairs = pairsFn()
+  const pairs = pairsFn({ env })
   // codex is added when it is installed even if no chain names it, so its
   // quota is visible before anyone delegates to it. It now also appears in the
   // delegation map, so add it only when that did not already contribute it —
@@ -173,7 +175,7 @@ export async function agentsQuotaTool({
   // merged).
   const discovery = readDiscoveryFn(env)
   const hasCodex = pairs.some((pair) => pair.agent === 'codex' && pair.model === 'default')
-  if (discovery?.codex && !hasCodex) {
+  if (discovery?.codex && !hasCodex && !cliOff('codex', env)) {
     pairs.push({ agent: 'codex', model: 'default' })
   }
 

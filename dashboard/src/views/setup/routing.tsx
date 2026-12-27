@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import * as api from "@/lib/api"
 import { qk } from "@/lib/query-keys"
 import { useRefreshAgentsMutation, useRefreshDiscoveryMutation, useRoutesQuery, useSetOverrideMutation, useStateQuery } from "@/lib/queries"
-import { buildBoard, hitBy, type Board, type Model, type Task } from "@/lib/setup"
+import { buildBoard, hitBy, type Board, type Group, type Model, type Task } from "@/lib/setup"
 import { plural } from "@/lib/hub"
 import { done, failed, Page } from "./parts"
 import { AgyEffort, AgyLine } from "./agy-line"
@@ -82,6 +82,23 @@ export function RoutingView() {
       }
     )
 
+  const setCliOff = (group: Group, off: boolean) => {
+    const had = board?.tasks.filter((t) => t.steps.some((s) => s.keys.some((k) => k.startsWith(`${group.agent}:`)))).map((t) => t.id) ?? []
+    override.mutate(
+      { agent: group.agent, model: "*", hold: off },
+      {
+        onError: failed(`Could not change ${group.name}`),
+        onSuccess: async () => {
+          if (!off) return
+          const fresh = await queryClient.fetchQuery({ queryKey: qk.routes, queryFn: api.getRoutes })
+          const dead = buildBoard({ routes: fresh, agents }).tasks.find((t) => t.state === "dead" && had.includes(t.id))
+          if (dead) choose(dead.id)
+        },
+      }
+    )
+  }
+  const isOff = (agent: string) => board?.groups.some((g) => g.agent === agent && g.off)
+
   if (routes.isError && !board) return <Page><p className="note">Could not read the routes: {routes.error.message}</p></Page>
   if (!board) return <Page><p className="note">Reading who takes each task.</p></Page>
   const task = board.tasks.find((t) => t.id === asked) ?? board.tasks.find((t) => t.id === worst(board))
@@ -89,14 +106,14 @@ export function RoutingView() {
     <Page>
       <section aria-label="Routes">
         <div className="head">
-          <p className="dim">Choose a task to see its path. Turn a model off and its tasks move to the next choice.</p>
+          <p className="dim">Choose a task to see its path. Turn off a model, or a whole CLI you do not use, and its tasks move to the next choice.</p>
           <CheckAll onBusy={setChecking} />
         </div>
         {task ? <Path task={task} /> : null}
-        <Switchboard board={board} task={task?.id ?? null} checking={checking} onTask={choose} onOff={setOff} />
+        <Switchboard board={board} task={task?.id ?? null} checking={checking} onTask={choose} onOff={setOff} onCliOff={setCliOff} />
       </section>
-      <AgyLine />
-      <OpenCodeModels />
+      {isOff("agy") ? null : <AgyLine />}
+      {isOff("opencode") ? null : <OpenCodeModels />}
     </Page>
   )
 }
